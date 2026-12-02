@@ -1,0 +1,53 @@
+{
+  "name": "@smnandre/morphin",
+  "version": "0.1.0-private.1",
+  "private": true,
+  "description": "Small dependency-free ESM DOM morphing engine for reusable package integrations",
+  "type": "module",
+  "license": "MIT",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "packageManager": "pnpm@11.25.0",
+  "main": "./dist/morphin.js",
+  "module": "./dist/morphin.js",
+  "types": "./dist/morphin.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/morphin.d.ts",
+      "import": "./dist/morphin.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "docs"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/smnandre/morphin.git"
+  },
+  "scripts": {
+    "build": "node scripts/time-run.mjs build node scripts/build.mjs",
+    "test": "node scripts/time-run.mjs unit node --test test/*.test.mjs",
+    "test:browser": "node scripts/time-run.mjs chromium node scripts/test-browser.mjs",
+    "test:types": "node scripts/time-run.mjs types tsc --noEmit --module NodeNext --moduleResolution NodeNext --target ES2022 --lib ES2022,DOM --strict --skipLibCheck fixtures/consumer.ts",
+    "check": "node scripts/time-run.mjs check node scripts/check.mjs",
+    "lint": "node scripts/time-run.mjs lint eslint src",
+    "format:check": "node scripts/time-run.mjs format prettier --check \"src/**/*.{js,mjs,ts}\"",
+    "size": "node scripts/time-run.mjs size node scripts/size.mjs",
+    "verify": "node scripts/time-run.mjs verify node scripts/verify.mjs",
+    "prepack": "pnpm build && pnpm check"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.7",
+    "terser": "5.51.2",
+    "jsdom": "31.0.1",
+    "playwright": "1.65.0",
+    "prettier": "3.10.1",
+    "eslint": "10.15.0",
+    "typescript": "5.8.3"
+  }
+}
