@@ -42,8 +42,8 @@
     "prepack": "pnpm build && pnpm check"
   },
   "devDependencies": {
-    "esbuild": "0.27.7",
-    "terser": "5.51.2",
+    "esbuild": "0.28.1",
+    "terser": "5.51.3",
     "jsdom": "31.0.1",
     "playwright": "1.65.0",
     "prettier": "3.10.1",
