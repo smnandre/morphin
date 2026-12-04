@@ -3,7 +3,7 @@
 One runtime export: morph. Read README.md and docs/API.md. Framework policies belong in consumers, not this dependency-free engine.
 
 - pnpm install --frozen-lockfile; pnpm build; pnpm test; pnpm test:types; pnpm check; pnpm verify; pnpm size.
-- pnpm test:browser uses managed Chromium only and the built dist. Install it through Playwright when needed.
+- pnpm test:browser uses managed Chromium, Firefox and WebKit against the built dist. The user-facing runtime contract is Baseline 2025. Install it through Playwright when needed.
 - Commit dist with engine changes. Keep public types in sync. Source maps must not contain machine-specific paths.
 - Preserve unique-key identity, duplicate semantics, templates, controls/focus, ownership and opaque regions. Test independent DOM/state/identity outcomes, not only speed.
 - On engine changes, raise deterministic fuzz seeds and verify the shipped bundle in Chromium. Record all run start/end/durations using scripts/time-run.mjs.

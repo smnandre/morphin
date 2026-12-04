@@ -32,7 +32,7 @@
   "scripts": {
     "build": "node scripts/time-run.mjs build node scripts/build.mjs",
     "test": "node scripts/time-run.mjs unit node --test test/*.test.mjs",
-    "test:browser": "node scripts/time-run.mjs chromium node scripts/test-browser.mjs",
+    "test:browser": "node scripts/time-run.mjs browsers node scripts/test-browser.mjs",
     "test:types": "node scripts/time-run.mjs types tsc --noEmit --module NodeNext --moduleResolution NodeNext --target ES2022 --lib ES2022,DOM --strict --skipLibCheck fixtures/consumer.ts",
     "check": "node scripts/time-run.mjs check node scripts/check.mjs",
     "lint": "node scripts/time-run.mjs lint eslint src",

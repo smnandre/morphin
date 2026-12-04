@@ -18,5 +18,8 @@ jobs:
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm size
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright install --with-deps chromium firefox webkit
       - run: pnpm test:browser
+      - run: pnpm test:browser
+        env:
+          MORPHIN_DISABLE_MOVE_BEFORE: '1'

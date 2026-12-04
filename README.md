@@ -64,14 +64,21 @@ pnpm size
 
 `dist/morphin.js` is the minified ESM build; its map and declarations are included. No CommonJS or global-script build is shipped. `private: true` prevents npm publication; GitHub visibility is private separately.
 
-Native checks exercise the shipped bundle in **managed Chromium only**:
+## Browser support
+
+The runtime targets **Baseline 2025**, including features available across the Baseline core browsers by the end of 2025. The ES2022 build target controls JavaScript syntax; browser support also depends on the DOM APIs used at runtime.
+
+Atomic moves use `moveBefore()` when available. Other browsers use `insertBefore()` and focus restoration. Moving a node with the fallback can interrupt iframe, animation or custom-element lifecycle state.
+
+The shipped bundle is checked in managed Chromium, Firefox and WebKit, including a run with atomic moves disabled:
 
 ```sh
-pnpm exec playwright install chromium
+pnpm exec playwright install --with-deps chromium firefox webkit
 pnpm test:browser
+MORPHIN_DISABLE_MOVE_BEFORE=1 pnpm test:browser
 ```
 
-Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to use an existing managed test installation. `MORPHIN_FUZZ_RUNS` adjusts fuzz seeds; test commands record start/end/duration/status under ignored `artifacts/run-timings/`.
+Set `MORPHIN_BROWSERS=firefox` to run one engine. `PLAYWRIGHT_CHROMIUM_EXECUTABLE` optionally selects an existing managed Chromium installation. `MORPHIN_FUZZ_RUNS` adjusts fuzz seeds; test commands record start/end/duration/status under ignored `artifacts/run-timings/`. See [validation](docs/VALIDATION.md) for recorded results.
 
 ## Scope and provenance
 

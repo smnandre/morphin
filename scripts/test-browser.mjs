@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
-import { chromium } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 import { resolve } from 'node:path';
 
 const entries = [['Morphin', 'dist/morphin.js']];
@@ -31,21 +31,36 @@ const fuzzer = (
   })
 ).outputFiles[0].text;
 const fuzzSeeds = Number(process.env.MORPHIN_FUZZ_RUNS || 300);
-// Test only managed Chromium; never select a personal browser profile.
-const engines = [chromium];
-for (const type of engines) await check(type);
+const available = { chromium, firefox, webkit };
+const names = process.env.MORPHIN_BROWSERS?.split(',') ?? Object.keys(available);
+for (const name of names) {
+  const type = available[name];
+  if (!type) throw Error('Unknown browser engine: ' + name);
+  await check(type);
+}
 
 async function check(type) {
   const browser = await type.launch({
     headless: true,
     timeout: 10000,
-    ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
+    ...(type === chromium && process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
       ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE }
       : {}),
   });
   let deadline;
   try {
     const page = await browser.newPage();
+    if (process.env.MORPHIN_DISABLE_MOVE_BEFORE === '1') {
+      await page.evaluate(() => {
+        for (const prototype of [
+          Element.prototype,
+          Document.prototype,
+          DocumentFragment.prototype,
+        ]) {
+          delete prototype.moveBefore;
+        }
+      });
+    }
     const held = [];
     await page.route('https://morphin.invalid/**', (route) => {
       if (new URL(route.request().url()).pathname === '/hold.js') held.push(route);
@@ -210,6 +225,31 @@ async function check(type) {
           );
           checks++;
         }
+      for (const keyed of [false, true]) {
+        const row = (name) =>
+          '<li' + (keyed ? ' id="' + name + '"' : '') + '><input value="' + name + '"></li>';
+        root.innerHTML = '<ul>' + row('Alice') + row('Bob') + '</ul>';
+        const list = root.firstChild;
+        const alice = list.firstChild;
+        const bob = list.lastChild;
+        const aliceField = alice.firstChild;
+        aliceField.dataset.local = 'kept';
+        let clicks = 0;
+        alice.addEventListener('click', () => clicks++);
+        Morphin.morph(list, row('Chloe') + row('Alice') + row('Bob'), {
+          contentOnly: true,
+        });
+        const position = keyed ? 1 : 0;
+        check(list.children[position] === alice, 'insert identity ' + keyed);
+        check(list.children[position + 1] === bob, 'second row identity ' + keyed);
+        check(
+          alice.firstChild === aliceField && aliceField.value === (keyed ? 'Alice' : 'Chloe'),
+          'insert live field ' + keyed,
+        );
+        alice.click();
+        check(clicks === 1, 'insert direct listener ' + keyed);
+        checks++;
+      }
       let boundaryName;
       customElements.define(
         'morphin-boundary-test',
@@ -251,13 +291,11 @@ async function check(type) {
         'focused field identity across new wrapper',
       );
       checks++;
-      if (root.moveBefore) {
-        check(
-          document.activeElement === movingFocus && movingFocus.selectionStart === 2,
-          'focused field remains connected across new wrapper',
-        );
-        checks++;
-      }
+      check(
+        document.activeElement === movingFocus && movingFocus.selectionStart === 2,
+        'focused field and selection restored across new wrapper',
+      );
+      checks++;
       root.remove();
       return { checks, baselineFailures };
     });
@@ -281,7 +319,14 @@ async function check(type) {
       (seeds) => Fuzz.fuzz({ document, morph: Morphin.morph }, 1, seeds),
       fuzzSeeds,
     );
-    console.log(JSON.stringify({ engine: type.name(), browser: browser.version(), ...result }));
+    console.log(
+      JSON.stringify({
+        engine: type.name(),
+        browser: browser.version(),
+        fallback: process.env.MORPHIN_DISABLE_MOVE_BEFORE === '1',
+        ...result,
+      }),
+    );
     for (const route of held) await route.abort().catch(() => {});
   } finally {
     clearTimeout(deadline);
