@@ -788,13 +788,13 @@ function cloneInput(node, clone = d(node).cloneNode(true)) {
   return clone;
 }
 
-// Returns what refocuses the focused element by id, with its text selection, if the morph replaced or
-// detached it (moved without moveBefore()); null when nothing inside current has focus.
+// Returns what refocuses the focused element, with its text selection, if the morph detached it (moved
+// without moveBefore()) or replaced it (found again by id); null when nothing inside current has focus.
 function captureFocus(doc, current) {
   const document = d(doc);
   const active = document.activeElement;
   const id = d(active)?.id;
-  if (!id || active === document.body || !d(current).contains?.(active)) {
+  if (!active || active === document.body || !d(current).contains?.(active)) {
     return null;
   }
   let selection;
@@ -805,7 +805,9 @@ function captureFocus(doc, current) {
   } catch {}
   return () => {
     const now = document.activeElement;
-    const field = id && !(now && now !== document.body) && document.getElementById(id);
+    const field =
+      !(now && now !== document.body) &&
+      (document.contains(active) ? active : id && document.getElementById(id));
     if (!field) {
       return;
     }

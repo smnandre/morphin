@@ -126,6 +126,17 @@ it('restores focus and backward selection when a focused field changes element t
     assert.deepEqual([replacement.selectionStart,replacement.selectionEnd,replacement.selectionDirection],[2,4,'backward']);
 });
 
+it('restores focus and selection on a moved field without an id when moveBefore() is unavailable',()=>{
+    const document=documentWith('<body><ul><li id="a">a</li><li id="c">c</li><li id="b"><input value="abcdef"></li></ul></body>');
+    const list=document.querySelector('ul'),item=document.getElementById('b'),field=item.querySelector('input');
+    field.focus();field.setSelectionRange(1,3);
+    contentOnly(list,'<li id="b"><input value="abcdef"></li><li id="a">a</li><li id="c">c</li>');
+    assert.equal(list.firstChild,item);
+    assert.equal(item.querySelector('input'),field);
+    assert.equal(document.activeElement,field);
+    assert.deepEqual([field.selectionStart,field.selectionEnd],[1,3]);
+});
+
 // Found by the fuzzer: on checkboxes the value property is the attribute, so copying the live value
 // after a type change wrote value="on".
 it('leaves no value attribute when a text input becomes a checkbox without one',()=>{
