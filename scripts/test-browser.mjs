@@ -4,8 +4,6 @@ import { chromium, firefox, webkit } from 'playwright';
 import { resolve } from 'node:path';
 
 const entries = [['Morphin', 'dist/morphin.js']];
-if (process.env.MORPHIN_SECURITY_BASELINE)
-  entries.push(['Baseline', process.env.MORPHIN_SECURITY_BASELINE]);
 const scripts = [];
 for (const [globalName, entry] of entries) {
   const output = await build({
@@ -26,6 +24,16 @@ const fuzzer = (
     bundle: true,
     format: 'iife',
     globalName: 'Fuzz',
+    platform: 'browser',
+    write: false,
+  })
+).outputFiles[0].text;
+const contracts = (
+  await build({
+    entryPoints: [resolve('test/contracts.mjs')],
+    bundle: true,
+    format: 'iife',
+    globalName: 'Contracts',
     platform: 'browser',
     write: false,
   })
@@ -81,8 +89,7 @@ async function check(type) {
       const check = (value, message) => {
         if (!value) throw Error(message);
       };
-      let checks = 0,
-        baselineFailures = 0;
+      let checks = 0;
       const names = [
         'querySelector',
         'querySelectorAll',
@@ -185,16 +192,6 @@ async function check(type) {
         host.remove();
         checks++;
       }
-      if (typeof Baseline !== 'undefined')
-        for (const name of ['matches', 'querySelector', 'attributes']) {
-          const form = document.createElement('form');
-          form.innerHTML = '<input name="' + name + '"><input id="stable" value="before">';
-          try {
-            Baseline.morphIn(form, '<input name="' + name + '"><input id="stable" value="after">');
-          } catch {
-            baselineFailures++;
-          }
-        }
       const root = document.createElement('main');
       document.body.append(root);
       const regions = {
@@ -297,7 +294,7 @@ async function check(type) {
       );
       checks++;
       root.remove();
-      return { checks, baselineFailures };
+      return { checks };
     });
     const result = await Promise.race([
       run,
@@ -309,12 +306,17 @@ async function check(type) {
       }),
     ]);
     assert.ok(result.checks > 200);
-    if (process.env.MORPHIN_SECURITY_BASELINE)
-      assert.ok(
-        result.baselineFailures > 0,
-        'The original trigger should fail against the baseline',
-      );
-    await page.addScriptTag({ content: fuzzer });
+    await page.addScriptTag({ content: contracts + '\n' + fuzzer });
+    result.contracts = await page.evaluate(() => {
+      for (const { name, run } of Contracts.contracts) {
+        try {
+          run({ document, morph: Morphin.morph });
+        } catch (error) {
+          throw Error(name + ': ' + error.message);
+        }
+      }
+      return Contracts.contracts.length;
+    });
     result.fuzzed = await page.evaluate(
       (seeds) => Fuzz.fuzz({ document, morph: Morphin.morph }, 1, seeds),
       fuzzSeeds,

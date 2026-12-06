@@ -93,7 +93,9 @@ class Morph {
     this._nodes = new Map();
     this._matchCount = false;
     // Identity: an attribute, indexed with native queries, or a function. An empty value is no key.
-    this._keySelector = attr && '[' + attr + ']';
+    this._keySelector =
+      attr &&
+      '[' + attr.replace(/[^a-z_-]/giu, (c) => '\\' + c.codePointAt(0).toString(16) + ' ') + ']';
     this._key =
       attr === 'id'
         ? key
@@ -102,7 +104,11 @@ class Morph {
               const v = d(n);
               return (v?.nodeType === 1 && v.getAttribute(attr)) || null;
             }
-          : k;
+          : (n) => {
+              if (d(n)?.nodeType !== 1) return null;
+              const value = k(n);
+              return value === '' ? null : value;
+            };
     this._beforeUpdate = o.beforeUpdate;
     this._beforeRemove = o.beforeRemove;
     this._keepUnmatched = rule(o.keepMissing);
@@ -209,39 +215,8 @@ class Morph {
   _attributes(a, b) {
     const av = d(a);
     const bv = d(b);
-    const names = bv.getAttributeNames();
-    const olds = av.getAttributeNames();
-    // Work on names and string values: reading element.attributes materializes an Attr per attribute.
-    // Namespaced names keep the exact path below, which matches namespace and local name, and so do
-    // uppercase names on HTML elements, which getAttribute() and setAttribute() lowercase.
-    let i = 0;
-    if (names.length === olds.length) {
-      while (i < names.length && av.getAttribute(names[i]) === bv.getAttribute(names[i])) {
-        i++;
-      }
-      if (i === names.length) {
-        return;
-      }
-    }
-    const exact = av.namespaceURI === html ? /[:A-Z]/ : /:/;
-    if (!olds.some((n) => exact.test(n)) && !names.some((n) => exact.test(n))) {
-      for (const n of olds) {
-        if (!bv.hasAttribute(n)) {
-          av.removeAttribute(n);
-        }
-      }
-      for (const n of names) {
-        const v = bv.getAttribute(n);
-        if (av.getAttribute(n) !== v) {
-          try {
-            av.setAttribute(n, v);
-          } catch {
-            av.setAttributeNodeNS(av.ownerDocument.importNode(bv.getAttributeNode(n)));
-          }
-        }
-      }
-      return;
-    }
+    // Qualified names and values alone cannot prove equality: namespaces and prefixes matter,
+    // including programmatic attributes without a prefix and case-sensitive HTML attributes.
     const old = av.attributes;
     for (let i = old.length - 1; i >= 0; i--) {
       const x = old[i];
@@ -266,7 +241,7 @@ class Morph {
     const av = d(a);
     const bv = d(b);
     const tag = av.localName;
-    if (av.namespaceURI !== html) {
+    if (av.namespaceURI !== html || bv.namespaceURI !== html || tag !== bv.localName) {
       return;
     }
     if (tag === 'input' || tag === 'textarea') {
@@ -291,10 +266,6 @@ class Morph {
         if (av.selectedIndex !== bv.selectedIndex) {
           av.selectedIndex = bv.selectedIndex;
         }
-        return;
-      }
-      // Content-only into a select: its options carry their own selectedness and the browser picks a default.
-      if (bv.localName !== 'select') {
         return;
       }
       (this._selections ??= []).push([
@@ -469,7 +440,7 @@ class Morph {
           }
         }
       }
-      node = this._owned && complete ? t : bv.cloneNode(complete);
+      node = complete ? (this._owned ? t : cloneInput(t)) : bv.cloneNode(false);
     }
     if (match) {
       record(node, this)._used = token;
@@ -652,15 +623,19 @@ function run(current, input, options, mode, doc, consumeInput) {
     carrier = input;
   }
   if (carrier) {
-    // Whitespace around morph()'s single root is not a node of its own.
+    targets = [...d(carrier).childNodes];
+    // Ignore surrounding whitespace without mutating caller-owned input, even on invalid roots.
     if (mode) {
-      for (const side of ['firstChild', 'lastChild']) {
-        while (d(carrier)[side]?.nodeType === 3 && !d(carrier)[side].data.trim()) {
-          d(carrier)[side].remove();
-        }
+      let first = 0;
+      let last = targets.length;
+      while (first < last && targets[first].nodeType === 3 && !targets[first].data.trim()) first++;
+      while (last > first && targets[last - 1].nodeType === 3 && !targets[last - 1].data.trim())
+        last--;
+      if (first || last !== targets.length) {
+        targets = targets.slice(first, last);
+        carrier = null;
       }
     }
-    targets = [...d(carrier).childNodes];
   } else if (type === 9) {
     targets = view.documentElement ? [view.documentElement] : [];
   } else {
@@ -678,10 +653,11 @@ function run(current, input, options, mode, doc, consumeInput) {
     if (i === 0) {
       carrier = parent;
     } else {
+      const transfer = owned;
       carrier = doc.createDocumentFragment();
       owned = true;
       for (const n of targets) {
-        carrier.append(consumeInput ? n : cloneInput(n));
+        carrier.append(transfer ? n : cloneInput(n));
       }
       targets = [...carrier.childNodes];
     }
@@ -711,7 +687,10 @@ function run(current, input, options, mode, doc, consumeInput) {
   // Without any key in the current tree (one native query) there is nothing to index. Template
   // contents are invisible to selectors, so a template sends the tree through the index.
   const ids = !!m._probe;
-  const bare = ids && !d(current).querySelector?.(m._keySelector + ',template');
+  const bare =
+    ids &&
+    content(current) === current &&
+    !d(current).querySelector?.(m._keySelector + ',template');
   const oldKeys = bare ? new Map() : m._index(current, true);
   // Root identities are paired separately; indexes describe descendants.
   // Both are elements (they carry ids): compare their tags.
@@ -767,9 +746,9 @@ function run(current, input, options, mode, doc, consumeInput) {
 function cloneInput(node, clone = d(node).cloneNode(true)) {
   const a = d(node);
   const b = d(clone);
-  if (a.localName === 'template') {
+  if (a.namespaceURI === html && a.localName === 'template') {
     cloneInput(a.content, b.content);
-  } else if (a.localName === 'select') {
+  } else if (a.namespaceURI === html && a.localName === 'select') {
     if (a.multiple) {
       for (let i = 0; i < a.options.length; i++) {
         b.options[i].selected = a.options[i].selected;

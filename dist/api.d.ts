@@ -13,7 +13,7 @@ export interface MorphWarning {
 export interface MorphOptions {
   /** Transfer ownership of incoming nodes: inserted subtrees may be moved out of incoming instead of cloned. Defaults to false. */
   consumeInput?: boolean;
-  /** Morph only the content of current; current and its attributes stay. Defaults to false. */
+  /** Morph only the content of current; current and its attributes stay. Live root control state is not copied from content input; textarea values follow native dirty-value behavior. Defaults to false. */
   contentOnly?: boolean;
   /** Identity of an element: an attribute name (indexed with native queries) or a function. An empty value is no key. Defaults to 'id'. */
   key?: string | ((element: Element) => MorphKey | null | undefined);
@@ -31,7 +31,7 @@ export interface MorphOptions {
   keepMissing?: MorphRule;
   /** Keep the focus and text selection, or give them back to the element with the same id when it is replaced. Defaults to true. */
   keepFocus?: boolean;
-  /** Advanced. Called once per element that will change, parents first; false leaves it and its content as they are (a keyed node inside may still match elsewhere unless the element is skipped). May modify incoming before it is compared. Unchanged elements are not reported. */
+  /** Advanced. Called once per element that will change, parents first; false leaves it and its content as they are (a keyed node inside may still match elsewhere unless the element is skipped). May modify incoming values before comparison. Key matches are reserved before hooks: preprocess incoming key/structure changes before calling morph. Unchanged elements are not reported. */
   beforeUpdate?: (current: Element, incoming: Element) => boolean | void;
   /** Advanced. Called before directly removing an unmatched current node; false leaves it connected in place. Does not run for descendants removed with an ancestor or for explicit replaceContent removals. Unlike keepMissing, it does not exclude unkeyed nodes from matching. */
   beforeRemove?: (current: Node) => boolean | void;

@@ -2,7 +2,12 @@ import { dom } from './dom.mjs';
 import { record } from './registry.mjs';
 
 // A rule: a selector or a predicate, on elements.
-export const rule = (r) => (typeof r === 'string' ? (n) => !!dom(n).matches?.(r) : r || null);
+export const rule = (r) =>
+  typeof r === 'string'
+    ? (n) => !!dom(n).matches?.(r)
+    : r
+      ? (n) => dom(n).nodeType === 1 && r(n)
+      : null;
 
 // A removal veto leaves the unmatched node in place without excluding it from matching.
 export function discard(node, state) {

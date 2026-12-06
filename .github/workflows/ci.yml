@@ -11,6 +11,7 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      - run: git diff --exit-code -- dist
       - run: pnpm test
       - run: pnpm test:types
       - run: pnpm check

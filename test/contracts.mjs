@@ -1,0 +1,315 @@
+// Shared by source/package tests and managed Chromium. Assert state and identity, not only markup.
+const html = 'http://www.w3.org/1999/xhtml';
+const svg = 'http://www.w3.org/2000/svg';
+const xlink = 'http://www.w3.org/1999/xlink';
+const check = (condition, message) => {
+  if (!condition) throw Error(message);
+};
+const root = (document, markup) => {
+  const template = document.createElement('template');
+  template.innerHTML = markup;
+  return template.content.firstChild;
+};
+
+export const contracts = [
+  {
+    name: 'custom keys receive elements, including when siblings are text or comments',
+    run({ document, morph }) {
+      for (const [before, after] of [
+        [
+          '<main>Hello<!--old--><i data-key="a">A</i></main>',
+          '<main>World<!--new--><i data-key="a">B</i></main>',
+        ],
+        [
+          '<main>Old<i data-key="a">A</i><!--old--></main>',
+          '<main><!--new--><i data-key="a">B</i>New</main>',
+        ],
+      ]) {
+        const current = root(document, before);
+        const keyed = current.querySelector('i');
+        morph(current, after, {
+          key(element) {
+            check(element.nodeType === 1, 'key received a non-element');
+            return element.getAttribute('data-key');
+          },
+        });
+        check(current.querySelector('i') === keyed, 'custom-key identity lost');
+        check(current.isEqualNode(root(document, after)), 'custom-key DOM mismatch');
+      }
+    },
+  },
+  {
+    name: 'empty functional keys are unkeyed without duplicate warnings',
+    run({ document, morph }) {
+      const current = root(document, '<main><i>A</i><i>B</i></main>');
+      const [a, b] = current.children;
+      let warnings = 0;
+      morph(current, '<main><i>A2</i><i>B2</i></main>', {
+        key: () => '',
+        onWarning: () => warnings++,
+      });
+      check(current.firstChild === a && current.lastChild === b, 'unkeyed identities lost');
+      check(warnings === 0, 'empty keys reported as duplicates');
+    },
+  },
+  {
+    name: 'numeric zero and symbol functional keys retain identity',
+    run({ document, morph }) {
+      const other = Symbol('other');
+      const current = root(
+        document,
+        '<main><i data-key="zero">A</i><i data-key="other">B</i></main>',
+      );
+      const [a, b] = current.children;
+      morph(current, '<main><i data-key="other">B2</i><i data-key="zero">A2</i></main>', {
+        key: (element) =>
+          element.getAttribute('data-key') === 'zero'
+            ? 0
+            : element.hasAttribute('data-key')
+              ? other
+              : null,
+      });
+      check(current.firstChild === b && current.lastChild === a, 'zero/symbol identity lost');
+    },
+  },
+  ...['wire:key', 'data.key', 'data-1', '1key', '-1key', 'clé'].map((attribute) => ({
+    name: `literal key attribute ${attribute} is safely queried`,
+    run({ document, morph }) {
+      const current = root(
+        document,
+        `<main><i ${attribute}="a">A</i><i ${attribute}="b">B</i></main>`,
+      );
+      const [a, b] = current.children;
+      morph(current, `<main><i ${attribute}="b">B2</i><i ${attribute}="a">A2</i></main>`, {
+        key: attribute,
+      });
+      check(current.firstChild === b && current.lastChild === a, 'literal attribute identity lost');
+    },
+  })),
+  ...[false, true].map((contentOnly) => ({
+    name: `template root preserves keyed reorders (${contentOnly ? 'content' : 'outer'})`,
+    run({ document, morph }) {
+      const current = root(
+        document,
+        '<template><i id="a">A</i><template><b id="b">B</b></template></template>',
+      );
+      const a = current.content.firstChild;
+      const b = current.content.lastChild.content.firstChild;
+      const next = '<b id="b">B2</b><template><i id="a">A2</i></template>';
+      const result = morph(current, contentOnly ? next : `<template>${next}</template>`, {
+        contentOnly,
+      });
+      check(result === current, 'template root replaced');
+      check(current.content.firstChild === b, 'nested keyed b identity lost');
+      check(current.content.lastChild.content.firstChild === a, 'nested keyed a identity lost');
+    },
+  })),
+  ...['node', 'fragment', 'nodes'].flatMap((kind) =>
+    [1, -1, 'multiple'].map((selection) => ({
+      name: `new select copies live ${selection} selection from caller ${kind}`,
+      run({ document, morph }) {
+        const current = root(document, '<main></main>');
+        const incoming = root(
+          document,
+          `<main><section><select${selection === 'multiple' ? ' multiple' : ''}><option selected>A</option><option>B</option></select></section></main>`,
+        );
+        const select = incoming.querySelector('select');
+        if (selection === 'multiple') {
+          select.options[0].selected = false;
+          select.options[1].selected = true;
+        } else select.selectedIndex = selection;
+        const fragment = document.createDocumentFragment();
+        fragment.append(incoming);
+        const input =
+          kind === 'node' ? incoming : kind === 'fragment' ? fragment : fragment.childNodes;
+        morph(current, input);
+        const copied = current.querySelector('select');
+        check(copied !== select && incoming.parentNode === fragment, 'caller ownership changed');
+        check(
+          copied.selectedIndex === (selection === 'multiple' ? 1 : selection),
+          'live selection lost',
+        );
+        check(select.selectedIndex === copied.selectedIndex, 'incoming state changed');
+        check(
+          copied.options[0].selected === select.options[0].selected &&
+            copied.options[1].selected === select.options[1].selected,
+          'option selectedness lost',
+        );
+      },
+    })),
+  ),
+  {
+    name: 'new template subtree copies its live select state',
+    run({ document, morph }) {
+      const current = root(document, '<main></main>');
+      const incoming = root(
+        document,
+        '<main><template><select><option>A</option><option>B</option></select></template></main>',
+      );
+      const select = incoming.firstChild.content.firstChild;
+      select.selectedIndex = 1;
+      morph(current, incoming);
+      check(current.firstChild.content.firstChild.selectedIndex === 1, 'template selection lost');
+      check(
+        incoming.firstChild.content.firstChild === select && select.selectedIndex === 1,
+        'incoming template changed',
+      );
+    },
+  },
+  {
+    name: 'SVG elements named template or select remain ordinary namespaced elements',
+    run({ document, morph }) {
+      const current = root(document, '<main></main>');
+      const incoming = root(document, '<main><svg></svg></main>');
+      incoming.firstChild.append(
+        document.createElementNS(svg, 'template'),
+        document.createElementNS(svg, 'select'),
+      );
+      morph(current, incoming);
+      check(current.isEqualNode(incoming), 'non-HTML clone mistaken for a control');
+    },
+  },
+  ...['xlink:href', 'href'].flatMap((name) =>
+    [false, true].map((reverse) => ({
+      name: `equal ${name} value retains incoming attribute namespace (${reverse ? 'remove' : 'add'} namespace)`,
+      run({ document, morph }) {
+        const current = document.createElementNS(svg, 'use');
+        const incoming = current.cloneNode(false);
+        const namespace = name.includes(':') ? xlink : 'urn:attribute';
+        (reverse ? incoming : current).setAttribute(name, '#shape');
+        (reverse ? current : incoming).setAttributeNS(namespace, name, '#shape');
+        const result = morph(current, incoming);
+        check(result === current, 'SVG root identity changed');
+        check(current.isEqualNode(incoming), 'namespace differs despite equal strings');
+      },
+    })),
+  ),
+  ...['same', 'replacement', 'invalid'].map((kind) => ({
+    name: `outer fragment whitespace preserves caller input (${kind})`,
+    run({ document, morph }) {
+      const current = root(document, '<main>Old</main>');
+      const fragment = document.createDocumentFragment();
+      fragment.append(
+        document.createTextNode('\n'),
+        root(document, kind === 'replacement' ? '<aside>New</aside>' : '<main>New</main>'),
+        document.createTextNode('\n'),
+      );
+      if (kind === 'invalid') fragment.append(root(document, '<b>Extra</b>'));
+      const nodes = [...fragment.childNodes];
+      let result;
+      let error;
+      try {
+        result = morph(current, fragment);
+      } catch (caught) {
+        error = caught;
+      }
+      check(
+        fragment.childNodes.length === nodes.length &&
+          nodes.every((node, i) => fragment.childNodes[i] === node),
+        'caller fragment changed',
+      );
+      if (kind === 'invalid') {
+        check(error?.name === 'TypeError', 'invalid root count accepted');
+        check(current.textContent === 'Old', 'current mutated before validation');
+      } else {
+        if (error) throw error;
+        check(result.textContent === 'New', 'trimmed fragment output mismatch');
+        check(
+          result.localName === (kind === 'replacement' ? 'aside' : 'main'),
+          'wrong output root',
+        );
+      }
+    },
+  })),
+  {
+    name: 'surrounding whitespace permits consumed and parsed root replacement',
+    run({ document, morph }) {
+      for (const consumeInput of [false, true]) {
+        const current = root(document, '<main>Old</main>');
+        const fragment = document.createDocumentFragment();
+        const incoming = root(document, '<aside>New</aside>');
+        fragment.append(document.createTextNode(' '), incoming, document.createTextNode(' '));
+        const result = morph(current, fragment, { consumeInput });
+        check(result === incoming || !consumeInput, 'consumed root cloned');
+        check(result !== incoming || consumeInput, 'caller root transferred without consent');
+        check(
+          result.localName === 'aside' && result.textContent === 'New',
+          'consumed output mismatch',
+        );
+      }
+      const result = morph(root(document, '<main>Old</main>'), '\n <aside>New</aside> \n');
+      check(result.localName === 'aside', 'parsed whitespace created extra roots');
+    },
+  },
+  ...['skipContent', 'replaceContent'].map((option) => ({
+    name: `${option} predicates receive elements, not the fragment root`,
+    run({ document, morph }) {
+      const current = document.createDocumentFragment();
+      current.append(root(document, '<i>Old</i>'));
+      let calls = 0;
+      morph(current, '<i>New</i>', {
+        contentOnly: true,
+        [option]: (element) => {
+          check(element.nodeType === 1, 'rule received a non-element');
+          calls++;
+          return element.matches('[data-skip]');
+        },
+      });
+      check(current.textContent === 'New' && calls > 0, 'element rule not evaluated');
+    },
+  })),
+  ...['input', 'textarea', 'option'].map((tag) => ({
+    name: `contentOnly does not copy fragment state onto a ${tag} root`,
+    run({ document, morph }) {
+      const current = document.createElement(tag);
+      if (tag === 'input') {
+        current.value = 'client';
+        current.checked = true;
+      } else if (tag === 'textarea') {
+        current.textContent = 'Old';
+        current.value = 'client';
+      } else current.selected = true;
+      const result = morph(current, tag === 'input' ? '' : 'New', { contentOnly: true });
+      check(result === current, 'content root replaced');
+      if (tag === 'option') check(current.selected, 'root selectedness copied from fragment');
+      else check(current.value === 'client', 'root live value overwritten');
+      if (tag === 'input') check(current.checked, 'root checkedness overwritten');
+      else check(current.textContent === 'New', 'content not updated');
+    },
+  })),
+  {
+    name: 'contentOnly textarea retains native defaultValue and pristine value behavior',
+    run({ document, morph }) {
+      const current = document.createElement('textarea');
+      current.textContent = 'Old';
+      morph(current, 'New', { contentOnly: true });
+      check(
+        current.defaultValue === 'New' && current.value === 'New',
+        'pristine textarea does not follow content',
+      );
+      check(current.namespaceURI === html, 'test expected an HTML control');
+    },
+  },
+  {
+    name: 'preprocess incoming keys before morph to establish new identity matches',
+    run({ document, morph }) {
+      const current = root(document, '<main><i id="a">A</i><i id="b">B</i></main>');
+      const incoming = root(document, '<main><i id="a">New</i></main>');
+      const b = current.lastChild;
+      incoming.firstChild.id = 'b';
+      morph(current, incoming, {
+        beforeUpdate(_, next) {
+          next.setAttribute('data-prepared', 'yes');
+        },
+      });
+      check(
+        current.firstChild === b && current.childNodes.length === 1,
+        'preprocessed key not matched',
+      );
+      check(
+        b.textContent === 'New' && b.getAttribute('data-prepared') === 'yes',
+        'hook attribute edit lost',
+      );
+    },
+  },
+];

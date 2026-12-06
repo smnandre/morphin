@@ -116,7 +116,7 @@ function dirty(root,rand){
 // the input is a node list) or 'contentOnly' (the content of current).
 const apply=(morph,mode,current,source,input,options)=>mode==='morph'?morph(current,input==='nodes'?source[0]:source,options):morph(current,source,{...options,contentOnly:true});
 
-export const customKey=()=>({key:n=>n.nodeType===1&&n.id?'#'+n.id:null});
+export const customKey=()=>({key:n=>n.getAttribute('id')?'#'+n.getAttribute('id'):null});
 // Children of elements with class b are rebuilt: the result must still match, identities aside.
 export const rebuild=()=>({replaceContent:n=>n.classList?.contains('b')});
 export const hooks=()=>({keepMissing:()=>false,beforeUpdate:()=>{}});
