@@ -38,8 +38,8 @@ const result = await minify(
 await writeFile(join(dist, 'morphin.js'), result.code + '\n');
 await writeFile(join(dist, 'morphin.js.map'), result.map);
 
-// Public declarations come from the sources. Only the entry and the public types are shipped; their
-// relative imports point to the shipped .d.ts files through .js specifiers.
+// Public declarations come from the sources. Only the entry declaration is shipped: the public types
+// live in src/morphin.ts.
 const declarations = await mkdtemp(join(tmpdir(), 'morphin-types-'));
 try {
   execFileSync(
@@ -57,10 +57,9 @@ try {
     ],
     { stdio: 'inherit' },
   );
-  for (const name of ['morphin.d.ts', 'types.d.ts']) {
-    const text = await readFile(join(declarations, name), 'utf8');
-    await writeFile(join(dist, name), text.replace(/from '\.\/(\w+)\.ts'/g, "from './$1.js'"));
-  }
+  const text = await readFile(join(declarations, 'morphin.d.ts'), 'utf8');
+  if (/\bfrom '/.test(text)) throw Error('dist/morphin.d.ts must not import other declarations');
+  await writeFile(join(dist, 'morphin.d.ts'), text);
 } finally {
   await rm(declarations, { recursive: true, force: true });
 }

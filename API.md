@@ -4,7 +4,7 @@
 morph(current: Node, incoming: Node | string | Iterable<Node> | null, options?: MorphOptions): Node
 ```
 
-The only runtime export is `morph`. Types also export `MorphOptions`, `MorphInput`, `MorphKey`, `MorphRule` and `MorphWarning`.
+The only runtime export is `morph`. The package also exports the `MorphOptions` and `MorphInput` types.
 
 ## Root and input
 

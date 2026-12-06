@@ -1,4 +1,4 @@
-import { morph, type MorphOptions, type MorphInput, type MorphWarning } from '@smnandre/morphin';
+import { morph, type MorphOptions, type MorphInput } from '@smnandre/morphin';
 const root = document.createElement('main');
 const input: MorphInput = '<main><p>Updated</p></main>';
 const options: MorphOptions = {
@@ -11,7 +11,7 @@ const options: MorphOptions = {
   beforeUpdate: (current, incoming) => {
     if (current.tagName !== incoming.tagName) return false;
   },
-  onWarning: (warning: MorphWarning) => {
+  onWarning: (warning) => {
     console.warn(warning.code);
   },
 };
@@ -21,3 +21,5 @@ morph(result, null, { contentOnly: true });
 morph(root, input, { contentOnly: 'yes' });
 // @ts-expect-error skipped regions are opaque; re-entry selectors are not part of the API.
 morph(root, input, { islands: '[data-live]' });
+// @ts-expect-error only MorphInput and MorphOptions are public types.
+import type { MorphWarning } from '@smnandre/morphin';

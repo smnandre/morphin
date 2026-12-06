@@ -1,9 +1,10 @@
 import { dom } from './dom.ts';
 import { record, type State } from './registry.ts';
-import type { MorphRule } from './types.ts';
 
 // A rule: a selector or a predicate, on elements.
-export const rule = (r: MorphRule | null | undefined): ((node: Node) => boolean) | null =>
+export const rule = (
+  r: string | ((element: Element) => boolean) | null | undefined,
+): ((node: Node) => boolean) | null =>
   typeof r === 'string'
     ? (n) => !!dom(n).matches?.(r)
     : r

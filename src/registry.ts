@@ -1,5 +1,3 @@
-import type { MorphKey } from './types.ts';
-
 // What one morph records about a node.
 export interface Entry {
   // Incoming node: the current node it is paired with.
@@ -16,7 +14,7 @@ export interface Entry {
 export interface State {
   _nodes: Map<Node, Entry>;
   _matchCount: boolean;
-  _key: (node: Node) => MorphKey | null | undefined;
+  _key: (node: Node) => PropertyKey | null | undefined;
   _beforeRemove: ((node: Node) => boolean | void) | undefined;
   _keepMissing: ((node: Node) => boolean) | null;
 }
