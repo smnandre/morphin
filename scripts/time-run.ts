@@ -22,8 +22,9 @@ await writeFile(file, JSON.stringify(record, null, 2) + '\n');
 console.log('RUN START', name, startedAt);
 try {
   const child = spawn(command, args, { stdio: 'inherit' });
-  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => child.kill(signal));
-  const code = await new Promise((ok, no) => {
+  for (const signal of ['SIGINT', 'SIGTERM'] as const)
+    process.once(signal, () => child.kill(signal));
+  const code = await new Promise<number>((ok, no) => {
     child.once('error', no);
     child.once('close', (value) => ok(value ?? 1));
   });

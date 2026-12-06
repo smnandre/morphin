@@ -8,7 +8,7 @@ The only runtime export is `morph`. The package also exports the `MorphOptions` 
 
 ## Root and input
 
-By default, the incoming input must produce exactly one root after surrounding whitespace is ignored. The root is updated or replaced according to node type, tag and namespace; the returned node is the resulting root. Invalid root counts throw before mutation.
+By default, the incoming input must produce exactly one root after surrounding whitespace is ignored. The root is updated or replaced according to node type, tag and namespace; the returned node is the resulting root. An invalid input root count throws before mutation. When a replaced root is kept by `beforeRemove` or `keepMissing`, both roots remain and `morph` throws after the DOM has changed.
 
 `contentOnly: true` keeps the root and its attributes. It accepts zero, one or several incoming children; `null` or an empty string clears unprotected children. Iterables are materialized before reconciliation, not streamed.
 
@@ -21,19 +21,19 @@ DOM input is cloned with its live form state by default. `consumeInput: true` pe
 | `contentOnly` | `false` | Reconcile only children; keep root/attributes. |
 | `consumeInput` | `false` | Incoming DOM may be moved rather than cloned. |
 | `key` | `'id'` | Attribute name or `(element) => string \| number \| symbol \| null \| undefined`. Empty values are unkeyed. |
-| `keepFocus` | `true` | Restore focused element/selection by ID when possible. |
+| `keepFocus` | `true` | Restore focus and selection to the focused element, or to its replacement with the same ID. |
 | `keepValue` | unset | Boolean or predicate preserving selected fields’ live value/checkedness/selection. |
 | `skip` | `[data-morphin="false"]` | Selector or predicate; preserve the element, its attributes and its entire content. |
 | `skipContent` | unset | Selector or predicate; update attributes, preserve content. |
-| `replaceContent` | unset | Selector or predicate; rebuild content instead of diffing. |
+| `replaceContent` | unset | Selector or predicate; rebuild the content of a changed element instead of diffing. Equal subtrees stay as they are. |
 | `keepMissing` | unset | Selector or predicate; retain absent current elements and exclude them from unkeyed matching. |
 | `beforeUpdate` | unset | `(current, incoming) => false \| void`; veto changing that element/subtree. |
 | `beforeRemove` | unset | `(node) => false \| void`; veto a direct unmatched removal. |
 | `onWarning` | `console.warn` | Receives duplicate-key warnings. Throw to make them strict errors. |
 
-Key functions receive elements only. `null`, `undefined` and the empty string mean no key; `0` and symbols are valid keys. Attribute names are literal names, not CSS selectors.
+Key functions receive elements only. `null`, `undefined` and the empty string mean no key; `0` and symbols are valid keys. Attribute names are literal names, not CSS selectors; an empty name throws.
 
-Rules inspect current elements only. Unkeyed compatible siblings match in order. Unique keys retain object identity through moves, including across parents; duplicates disable identity for that key and produce a warning.
+Rules inspect current elements. `skip` also runs on incoming elements while keys are indexed: keyed elements inside a skipped incoming element are not matched. Unkeyed compatible siblings match in order. Unique keys retain object identity through moves, including across parents; duplicates disable identity for that key and produce a warning. Duplicates found only in incoming content are reported when the current tree has keys.
 
 A skipped/skipContent region excludes its descendants from global key matching. `skip`, `skipContent` and `keepValue` alone do not retain an element absent from incoming content; `keepMissing` does.
 

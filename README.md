@@ -28,14 +28,14 @@ const cart = document.querySelector('#cart');
 morph(cart, '<aside id="cart">3 items</aside>');
 ```
 
-`morph()` returns the root element. It is the same element unless the new HTML uses another tag; then the old root is replaced. Keep the returned value when the tag can change:
+`morph()` returns the root. It is the same element unless the new HTML uses another tag; then the old root is replaced. Keep the returned value when the tag can change:
 
 ```js
 let panel = document.querySelector('#panel');
 panel = morph(panel, html);
 ```
 
-The new HTML must contain exactly one root element. Surrounding whitespace is ignored.
+The new HTML must contain exactly one root node, usually an element. Surrounding whitespace is ignored. Otherwise `morph()` throws before changing the page.
 
 ## Update only the content
 
@@ -47,7 +47,7 @@ const results = document.querySelector('#results');
 morph(results, '<p>One</p><p>Two</p>', { contentOnly: true });
 ```
 
-An empty string or `null` removes the children.
+An empty string or `null` removes the children, except those kept by the options in [Leave parts of the page alone](#leave-parts-of-the-page-alone).
 
 ## Keep elements in lists
 
@@ -68,7 +68,9 @@ morph(list, '<li data-key="b">B</li><li data-key="c">C</li><li data-key="a">A2</
 
 `key` also accepts a function that returns the key of an element.
 
-When two elements share a key, that key is not used for pairing and Morphin logs a warning. Pass `onWarning` to handle warnings yourself.
+When two elements share a key, that key is not used for pairing. Morphin logs a warning for duplicates in the current page, and for duplicates in the new HTML when the current part of the page has keys. Pass `onWarning` to handle warnings yourself.
+
+An empty `key` throws: pass an attribute name or a function.
 
 ## Forms and focus
 
@@ -96,13 +98,13 @@ Some DOM belongs to the browser side: a third-party widget, an editor, elements 
 
 The element, its attributes and all its content stay as they are.
 
-Options do the same from JavaScript. Each accepts a CSS selector or a function that receives an element:
+Options do the same from JavaScript. Each accepts a CSS selector or a function that receives an element of the current page. A `skip` function also receives elements of the new HTML.
 
 | Option | Effect |
 |---|---|
 | `skip` | Leave the element and its content as they are. Replaces the `data-morphin="false"` default. |
 | `skipContent` | Update the attributes, leave the content. |
-| `replaceContent` | Rebuild the content instead of comparing it. |
+| `replaceContent` | When the element changed, rebuild its content instead of comparing it. |
 | `keepMissing` | Keep the element when the new HTML no longer contains it. |
 
 ```js
@@ -119,7 +121,7 @@ Without `keepMissing`, an element that is absent from the new HTML is removed, e
 Two hooks run during the update:
 
 - `beforeUpdate(current, incoming)`: return `false` to leave an element and its content unchanged.
-- `beforeRemove(node)`: return `false` to keep a node that would be removed.
+- `beforeRemove(node)`: return `false` to keep a node that would be removed. Nodes removed with their parent are not reported.
 
 Hooks are synchronous. Run asynchronous work, request ordering and component lifecycle before or after `morph()`. The [API reference](API.md) describes when each hook runs and which nodes it sees.
 

@@ -34,10 +34,9 @@ const access: ProxyHandler<Target> = {
   },
 };
 
-export function dom(node: Document): Document;
 export function dom(node: Node): View;
 export function dom(node: Node | null | undefined): View | null | undefined;
-export function dom(node: Node | null | undefined): View | Document | null | undefined {
+export function dom(node: Node | null | undefined): View | null | undefined {
   const form = node as (Node & { [Symbol.toStringTag]?: string; [VIEW]?: View }) | null | undefined;
   if (form?.[Symbol.toStringTag] !== 'HTMLFormElement') {
     return node as View | null | undefined;

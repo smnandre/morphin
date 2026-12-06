@@ -34,7 +34,7 @@
     "test": "node scripts/time-run.ts unit node --test test/*.test.ts",
     "test:browser": "node scripts/time-run.ts browsers node scripts/test-browser.ts",
     "test:types": "node scripts/time-run.ts types tsc --noEmit --module NodeNext --moduleResolution NodeNext --target ES2022 --lib ES2022,DOM --strict test/types.ts",
-    "typecheck": "node scripts/time-run.ts typecheck tsc -p .",
+    "typecheck": "node scripts/time-run.ts typecheck sh -c \"tsc -p . && tsc -p tsconfig.test.json\"",
     "check": "node scripts/time-run.ts check node scripts/check.ts",
     "format:check": "node scripts/time-run.ts format prettier --check \"src/**/*.ts\"",
     "size": "node scripts/time-run.ts size node scripts/size.ts",
@@ -42,11 +42,13 @@
     "prepack": "pnpm build && pnpm check"
   },
   "devDependencies": {
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^22.20.7",
     "esbuild": "0.28.1",
-    "terser": "5.51.3",
     "jsdom": "31.0.1",
     "playwright": "1.65.0",
     "prettier": "3.10.1",
+    "terser": "5.51.3",
     "typescript": "5.8.3"
   }
 }

@@ -33,7 +33,7 @@ describe('morph API', () => {
 
       const result = morph(current, '<section id="app">After</section>');
 
-      assert.equal(result.localName, 'section');
+      assert.equal((result as Element).localName, 'section');
       assert.equal(document.body.firstElementChild, result);
       assert.notEqual(result, current);
     });
@@ -65,7 +65,7 @@ describe('morph API', () => {
 
     it('updates input live values from incoming markup', () => {
       const document = documentWith('<input id="field" value="before">');
-      const current = document.querySelector('#field');
+      const current = document.querySelector<HTMLInputElement>('#field');
 
       morph(current, '<input id="field" value="after">');
 
@@ -188,14 +188,14 @@ describe('morph API', () => {
       assert.equal(result, app);
       assert.equal(app.innerHTML, '<h1>After</h1><p>Updated</p>');
       assert.deepEqual(
-        [...app.childNodes].map((node) => node.localName),
+        [...app.childNodes].map((node) => (node as Element).localName),
         ['h1', 'p'],
       );
     });
 
     it('can preserve the active input value with keepValue while applying other updates', () => {
       const document = documentWith('<main><input id="field" value="initial"></main>');
-      const field = document.querySelector('#field');
+      const field = document.querySelector<HTMLInputElement>('#field');
       field.value = 'typed by user';
       field.focus();
 
@@ -301,7 +301,7 @@ describe('morph API', () => {
         replaceContent: (node) => node === root,
       });
       assert.equal(root.children.length, 1);
-      assert.equal(root.firstChild.value, 'final');
+      assert.equal((root.firstChild as HTMLInputElement).value, 'final');
     });
   });
 
@@ -332,8 +332,8 @@ describe('morph API', () => {
         '<main><input id="text" value="server"><input id="check" type="checkbox" checked><textarea>server</textarea><select><option selected>A</option><option>B</option></select><select multiple><option selected>A</option><option>B</option></select><aside><b id="static">Unchanged</b></aside></main>';
       const document = documentWith(markup);
       const current = document.querySelector('main');
-      const text = current.querySelector('#text');
-      const check = current.querySelector('#check');
+      const text = current.querySelector<HTMLInputElement>('#text');
+      const check = current.querySelector<HTMLInputElement>('#check');
       const textarea = current.querySelector('textarea');
       const [single, multiple] = current.querySelectorAll('select');
       const unchanged = current.querySelector('#static');
@@ -362,7 +362,7 @@ describe('morph API', () => {
         '<main><input value="initial"><textarea>initial</textarea><select><option>A</option><option>B</option></select></main>',
       );
       const current = document.querySelector('main');
-      const incoming = current.cloneNode(true);
+      const incoming = current.cloneNode(true) as Element;
       incoming.querySelector('input').value = 'incoming live';
       incoming.querySelector('textarea').value = 'incoming live';
       incoming.querySelector('select').selectedIndex = 1;
@@ -382,7 +382,7 @@ describe('morph API', () => {
           `<main>${destinationFirst ? right + left : left + right}</main>`,
         );
         const current = document.querySelector('main');
-        const moving = current.querySelector('#moving');
+        const moving = current.querySelector<HTMLInputElement>('#moving');
         moving.value = 'typed';
         const nextLeft = '<section id="left"></section>';
         const nextRight = '<section id="right"><input id="moving" value="new"></section>';
@@ -443,7 +443,7 @@ describe('morph API', () => {
       const document = documentWith(markup);
       const current = document.querySelector('main');
       const content = current.querySelector('template').content;
-      const field = content.querySelector('#field');
+      const field = content.querySelector<HTMLInputElement>('#field');
       const moving = content.querySelector('#moving');
       field.value = 'typed';
 
@@ -470,7 +470,7 @@ describe('morph API', () => {
       morph(current, markup, {
         beforeUpdate: (node, target) => {
           seen.push(node);
-          if (node === input) target.value = 'typed';
+          if (node === input) (target as HTMLInputElement).value = 'typed';
         },
       });
 
@@ -568,8 +568,8 @@ describe('morph API', () => {
       const document = documentWith(
         '<input value="initial"><textarea>initial</textarea><select><option>A</option><option>B</option></select>',
       );
-      for (const current of [...document.body.children]) {
-        const incoming = current.cloneNode(true);
+      for (const current of [...document.body.children] as HTMLSelectElement[]) {
+        const incoming = current.cloneNode(true) as HTMLSelectElement;
         if (current.localName === 'select') incoming.selectedIndex = -1;
         else incoming.value = 'incoming live';
         morph(current, incoming);
@@ -628,7 +628,7 @@ describe('morph API', () => {
     it('preserves DOM-created attribute casing and incoming namespace prefixes', () => {
       const document = documentWith('<main><div></div><svg><use></use></svg></main>');
       const current = document.querySelector('main');
-      const incoming = current.cloneNode(true);
+      const incoming = current.cloneNode(true) as Element;
       const attr = document.createAttributeNS(null, 'CamelCase');
       attr.value = 'new';
       incoming.querySelector('div').setAttributeNodeNS(attr);
@@ -666,7 +666,7 @@ describe('morph API', () => {
         '<main><section><input value="default"><textarea>default</textarea><select><option selected>A</option><option>B</option></select></section><aside>Stable</aside></main>',
       );
       const current = document.querySelector('main');
-      const incoming = current.cloneNode(true);
+      const incoming = current.cloneNode(true) as Element;
       const section = current.querySelector('section');
       const aside = current.querySelector('aside');
       const input = section.querySelector('input');
@@ -704,8 +704,8 @@ describe('morph API', () => {
       const template = current.querySelector('template');
       const nested = template.content.querySelector('template');
       const field = nested.content.querySelector('input');
-      const privateField = current.querySelector('section > input');
-      const nestedField = current.querySelector('[data-morphin="true"] input');
+      const privateField = current.querySelector<HTMLInputElement>('section > input');
+      const nestedField = current.querySelector<HTMLInputElement>('[data-morphin="true"] input');
       field.value = privateField.value = nestedField.value = 'typed';
 
       morph(current, markup);
@@ -859,6 +859,64 @@ describe('DOM regression cases', () => {
     for (const window of windows.splice(0)) window.close();
   });
 
+  it('keeps keyed descendants inside a replaced skipContent root', () => {
+    const document = setup('<div id="r" data-x><p id="a">Old</p></div>');
+    const current = document.querySelector('#r');
+    const a = current.firstChild;
+    const result = morph(current, '<section><p id="a">New</p></section>', {
+      skipContent: '[data-x]',
+    });
+    assert.equal((result as Element).localName, 'section');
+    assert.notEqual(result.firstChild, a);
+    assert.equal(result.textContent, 'New');
+  });
+
+  it('rejects an empty key attribute before any mutation', () => {
+    const document = setup('<main><p>A</p></main>');
+    const current = document.querySelector('main');
+    assert.throws(() => morph(current, '<main><p>B</p></main>', { key: '' }), TypeError);
+    assert.equal(current.textContent, 'A');
+  });
+
+  it('evaluates skip predicates on incoming elements while indexing keys', () => {
+    const document = setup('<main><div id="w">A</div></main>');
+    const current = document.querySelector('main');
+    const seen = new Set();
+    morph(current, '<main><div id="w">B</div></main>', {
+      skip: (element) => {
+        seen.add(current.contains(element) ? 'current' : 'incoming');
+        return false;
+      },
+    });
+    assert.deepEqual([...seen].sort(), ['current', 'incoming']);
+  });
+
+  it('reports duplicate incoming keys only when the current tree has keys', () => {
+    const document = setup('<main><p>A</p></main><aside><b id="y"></b></aside>');
+    const warnings = [];
+    const onWarning = (warning) => warnings.push(warning.details.keys);
+    morph(document.querySelector('main'), '<i id="x"></i><i id="x"></i>', {
+      contentOnly: true,
+      onWarning,
+    });
+    assert.deepEqual(warnings, []);
+    morph(document.querySelector('aside'), '<i id="x"></i><i id="x"></i>', {
+      contentOnly: true,
+      onWarning,
+    });
+    assert.deepEqual(warnings, [['x']]);
+  });
+
+  it('throws after mutation when a replaced root is kept by a removal veto', () => {
+    const document = setup('<main><div>A</div></main>');
+    const main = document.querySelector('main');
+    assert.throws(
+      () => morph(main.firstChild, '<section>B</section>', { beforeRemove: () => false }),
+      /one root node/,
+    );
+    assert.equal(main.innerHTML, '<section>B</section><div>A</div>');
+  });
+
   it('detects duplicate custom identities in template contents before cross-parent reuse', () => {
     const document = setup(
       '<main><section><b data-key="same">Old</b></section><aside></aside></main>',
@@ -901,11 +959,11 @@ describe('DOM regression cases', () => {
     const select = document.querySelector('select');
     const a = select.querySelector('#a');
     const b = select.querySelector('#b');
-    const incoming = select.cloneNode(false);
+    const incoming = select.cloneNode(false) as HTMLSelectElement;
     incoming.innerHTML =
       '<optgroup id="left"><option id="b" selected>B2</option></optgroup><optgroup id="right" disabled><option id="a">A2</option></optgroup>';
-    incoming.querySelector('#b').selected = false;
-    incoming.querySelector('#a').selected = true;
+    incoming.querySelector<HTMLOptionElement>('#b').selected = false;
+    incoming.querySelector<HTMLOptionElement>('#a').selected = true;
     morph(select, incoming);
     assert.deepEqual([...select.options], [b, a]);
     assert.deepEqual(
@@ -916,8 +974,8 @@ describe('DOM regression cases', () => {
       [...select.options].map((option) => option.defaultSelected),
       [true, false],
     );
-    assert.equal(a.parentNode.disabled, true);
-    assert.equal(incoming.querySelector('#a').selected, true);
+    assert.equal((a.parentNode as HTMLOptGroupElement).disabled, true);
+    assert.equal(incoming.querySelector<HTMLOptionElement>('#a').selected, true);
   });
 
   it('chooses the first enabled single-select option through disabled groups and reordered keys', () => {
@@ -948,7 +1006,7 @@ describe('DOM regression cases', () => {
     assert.deepEqual([...document.body.childNodes], siblings);
     assert.equal(root.outerHTML, '<main>Old</main>');
     const result = morph(root, '<section>Incoming</section>');
-    assert.equal(result.outerHTML, '<section>Incoming</section>');
+    assert.equal((result as Element).outerHTML, '<section>Incoming</section>');
     assert.deepEqual(
       [...document.body.childNodes],
       [siblings[0], result, siblings[2], siblings[3]],
@@ -1036,7 +1094,10 @@ describe('DOM regression cases', () => {
     const root = document.querySelector('main');
     const field = root.querySelector('input');
     const neighbor = document.querySelector('footer');
-    const result = morph(root, '<aside><div><input id="moving" value="new"></div></aside>');
+    const result = morph(
+      root,
+      '<aside><div><input id="moving" value="new"></div></aside>',
+    ) as Element;
     assert.equal(result.localName, 'aside');
     assert.equal(result.querySelector('input'), field);
     assert.equal(field.value, 'new');
@@ -1146,14 +1207,14 @@ describe('integration recipes', () => {
       kept = componentRoot.querySelector('#kept');
     const added = document.createElement('em');
     componentRoot.append(added);
-    const addedByClientScripts = new Set([added]);
+    const addedByClientScripts = new Set<Element>([added]);
     const serverHtml =
       '<div id="component"><p data-live-ignore>Server</p><div data-skip-morph><b>New</b></div><i>Before</i><span id="kept" data-live-preserve data-new="x"></span></div>';
     morph(componentRoot, serverHtml, {
       skip: '[data-live-ignore]',
       replaceContent: '[data-skip-morph]',
       keepMissing: (element) => addedByClientScripts.has(element),
-      beforeUpdate(current, incoming) {
+      beforeUpdate(current, incoming): false | void {
         // An empty placeholder with the child's id: keep the child, add the placeholder's attributes.
         if (incoming.hasAttribute('data-live-preserve')) {
           for (const { name, value } of incoming.attributes)

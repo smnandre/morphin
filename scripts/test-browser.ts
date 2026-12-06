@@ -3,6 +3,11 @@ import { build } from 'esbuild';
 import { chromium, firefox, webkit } from 'playwright';
 import { resolve } from 'node:path';
 
+// Globals of the bundles injected into the page.
+declare const Morphin: typeof import('../src/morphin.ts');
+declare const Scenarios: typeof import('../test/scenarios.ts');
+declare const Fuzz: typeof import('../test/fuzz.ts');
+
 const entries = [['Morphin', 'dist/morphin.js']];
 const scripts = [];
 for (const [globalName, entry] of entries) {
@@ -65,7 +70,7 @@ async function check(type) {
           Document.prototype,
           DocumentFragment.prototype,
         ]) {
-          delete prototype.moveBefore;
+          delete (prototype as { moveBefore?: unknown }).moveBefore;
         }
       });
     }
@@ -226,10 +231,10 @@ async function check(type) {
         const row = (name) =>
           '<li' + (keyed ? ' id="' + name + '"' : '') + '><input value="' + name + '"></li>';
         root.innerHTML = '<ul>' + row('Alice') + row('Bob') + '</ul>';
-        const list = root.firstChild;
-        const alice = list.firstChild;
+        const list = root.firstChild as HTMLUListElement;
+        const alice = list.firstChild as HTMLLIElement;
         const bob = list.lastChild;
-        const aliceField = alice.firstChild;
+        const aliceField = alice.firstChild as HTMLInputElement;
         aliceField.dataset.local = 'kept';
         let clicks = 0;
         alice.addEventListener('click', () => clicks++);

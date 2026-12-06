@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": ["node"], "strict": false, "noUnusedParameters": false },
+  "include": ["test", "scripts"],
+  "exclude": ["test/types.ts"]
+}

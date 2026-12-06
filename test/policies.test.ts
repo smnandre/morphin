@@ -3,6 +3,7 @@ import { afterEach, describe, it } from 'node:test';
 import { JSDOM } from 'jsdom';
 import { morph } from '../src/morphin.ts';
 import { keepsNode, rule } from '../src/policy.ts';
+import type { State } from '../src/registry.ts';
 
 describe('preservation rules', () => {
   const windows = [];
@@ -59,10 +60,10 @@ describe('preservation rules', () => {
       first = root.firstChild,
       text = first.firstChild,
       comment = text.nextSibling;
-    const incoming = root.cloneNode(true);
-    incoming.firstChild.className = 'new';
-    incoming.firstChild.firstChild.data = 'Two';
-    incoming.firstChild.childNodes[1].data = 'new';
+    const incoming = root.cloneNode(true) as Element;
+    (incoming.firstChild as Element).className = 'new';
+    (incoming.firstChild.firstChild as Text).data = 'Two';
+    (incoming.firstChild.childNodes[1] as Comment).data = 'new';
     incoming.querySelector('use').setAttributeNS('urn:test', 'test:href', 'new');
     incoming.lastChild.textContent = 'One';
     morph(root, incoming.childNodes, { contentOnly: true });
@@ -262,7 +263,7 @@ describe('preservation rules', () => {
       '<main><button @click="old"></button><svg><use></use></svg></main>',
     );
     const root = document.querySelector('main'),
-      incoming = root.cloneNode(true);
+      incoming = root.cloneNode(true) as Element;
     incoming.querySelector('button').setAttributeNode(document.createAttribute('data-new'));
     incoming.querySelector('button').getAttributeNode('@click').value = 'new';
     const attr = document.createAttributeNS(null, 'CamelCase');
@@ -288,7 +289,7 @@ describe('preservation rules', () => {
       const root = document.querySelector('main'),
         button = root.querySelector('button');
       const attr = button.getAttributeNode('class'),
-        incoming = root.cloneNode(true);
+        incoming = root.cloneNode(true) as Element;
       incoming.querySelector('button').className = 'new';
       root.querySelector('use').setAttributeNS('urn:test', 'old:href', 'same');
       // A prefix-only change is invisible to isEqualNode; the sibling class change keeps <use> on the diff path.
@@ -310,7 +311,7 @@ describe('preservation rules', () => {
     for (const options of [undefined, { beforeUpdate: () => {} }]) {
       const document = documentWith('<main><p id="key">Text</p><svg><use></use></svg></main>');
       const root = document.querySelector('main'),
-        incoming = root.cloneNode(true);
+        incoming = root.cloneNode(true) as Element;
       root.querySelector('use').setAttributeNS('urn:test', 'old:href', 'same');
       incoming.querySelector('use').setAttributeNS('urn:test', 'new:href', 'same');
       morph(root, incoming, options);
@@ -334,11 +335,12 @@ describe('policy helpers', () => {
     element.innerHTML = markup;
     return element;
   }
-  const state = (options) => ({
-    _nodes: new Map(),
-    _beforeUpdate: options.beforeUpdate,
-    _keepMissing: options.keepMissing,
-  });
+  const state = (options) =>
+    ({
+      _nodes: new Map(),
+      _beforeUpdate: options.beforeUpdate,
+      _keepMissing: options.keepMissing,
+    }) as unknown as State;
 
   it('allows updates without hooks', () => {
     const current = main('<p>A</p>'),
@@ -357,7 +359,7 @@ describe('policy helpers', () => {
         contentOnly: true,
         beforeUpdate: (n, t) => {
           calls.push([n, t]);
-          return result;
+          return result as boolean | void;
         },
       });
       assert.equal(calls.length, 1);
@@ -455,7 +457,7 @@ describe('update vetoes', () => {
             filled = '<aside id="destination"><i id="moving">New</i></aside>';
           const calls = [];
           contentOnly(current, destinationFirst ? filled + empty : empty + filled, {
-            beforeUpdate: (node, target) => {
+            beforeUpdate: (node, target): boolean | void => {
               calls.push([node, target]);
               if (veto) return node !== sourceNode;
             },
@@ -503,7 +505,7 @@ describe('update vetoes', () => {
         '<aside id="destination"></aside><template id="source"><template><i id="moving">Old</i></template></template>',
       );
       const source = current.querySelector('template'),
-        nested = source.content.firstChild,
+        nested = source.content.firstChild as HTMLTemplateElement,
         moving = nested.content.firstChild;
       contentOnly(
         current,
@@ -566,14 +568,14 @@ describe('update vetoes', () => {
       '<aside id="destination"><i id="moving">New</i></aside><section></section>',
       { beforeUpdate: (node) => node !== moving },
     );
-    assert.equal(moving.parentNode.localName, 'aside');
+    assert.equal((moving.parentNode as Element).localName, 'aside');
     assert.equal(moving.textContent, 'Old');
     assert.equal(current.querySelectorAll('i').length, 1);
   });
 
   it('keeps a vetoed root and consults no hook below it', () => {
     const current = root('<section><i id="moving">Old</i></section>');
-    const section = current.firstChild,
+    const section = current.firstChild as Element,
       updates = [];
     morph(section, '<section class="new"><i id="moving">New</i></section>', {
       beforeUpdate: (node, target) => {
@@ -671,7 +673,7 @@ describe('update vetoes', () => {
 
   it('keeps form views out of rules while skipContent keeps keyed nodes under a form', () => {
     const current = root('<form id="form"><section><i id="moving">Old</i></section></form>');
-    const form = current.firstChild,
+    const form = current.firstChild as Element,
       moving = form.querySelector('i');
     for (const member of ['nodeType', 'localName', 'namespaceURI', 'childNodes', 'parentNode'])
       Object.defineProperty(form, member, {
@@ -699,8 +701,8 @@ describe('update vetoes', () => {
     const current = root(
       '<section id="source"><i id="moving">Old</i></section><aside id="destination"></aside>',
     );
-    const source = current.firstChild,
-      destination = current.lastChild,
+    const source = current.firstChild as Element,
+      destination = current.lastChild as Element,
       moving = source.firstChild;
     contentOnly(
       current,
@@ -770,7 +772,7 @@ describe('removal vetoes', () => {
           }
         },
       );
-      const kept = root.firstChild;
+      const kept = root.firstChild as Element;
       events.length = 0;
       if (keyed) kept.id = 'client';
       const calls = [];

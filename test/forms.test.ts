@@ -17,7 +17,7 @@ describe('input ownership', () => {
     for (const consumeInput of [false, true]) {
       const document = setup(),
         current = document.querySelector('main'),
-        incoming = current.cloneNode(false);
+        incoming = current.cloneNode(false) as Element;
       incoming.innerHTML = '<p id="stable">New</p><aside><input value="server"></aside>';
       const stable = current.firstChild,
         added = incoming.lastChild;
@@ -35,7 +35,7 @@ describe('input ownership', () => {
         template = document.createElement('template');
       template.innerHTML =
         '<select multiple><option selected>A</option><option>B</option></select><b>New</b>';
-      const select = template.content.firstChild;
+      const select = template.content.firstChild as HTMLSelectElement;
       select.options[0].selected = false;
       select.options[1].selected = true;
       const input =
@@ -57,8 +57,8 @@ describe('input ownership', () => {
     const document = setup(),
       root = document.querySelector('main');
     root.innerHTML = '<input id="field" value="old">';
-    const field = root.firstChild,
-      incoming = root.cloneNode(false);
+    const field = root.firstChild as HTMLInputElement,
+      incoming = root.cloneNode(false) as Element;
     incoming.innerHTML = '<section><input id="field" value="new"><b>New</b></section>';
     morph(root, incoming, { consumeInput: true });
     assert.equal(root.querySelector('input'), field);
@@ -68,13 +68,13 @@ describe('input ownership', () => {
 });
 
 describe('form state and focus', () => {
-  const contentOnly = (container, incoming, options) =>
+  const contentOnly = (container, incoming, options?) =>
     morph(container, incoming, { ...options, contentOnly: true });
 
   const windows = [];
   const documentWith = (
     markup = '<head><title>Old</title></head><body>Old body</body>',
-    options,
+    options?,
   ) => {
     const window = new JSDOM(markup, options).window;
     windows.push(window);
@@ -93,7 +93,7 @@ describe('form state and focus', () => {
     );
     assert.equal(result, root);
     assert.deepEqual(
-      [...root.childNodes].map((n) => n.localName),
+      [...root.childNodes].map((n) => (n as Element).localName),
       ['svg'],
     );
     assert.equal(root.querySelector('foreignObject p').textContent, 'New');
@@ -107,8 +107,8 @@ describe('form state and focus', () => {
       const incoming = documentWith('<body>' + markup + '</body>');
       const form = incoming.querySelector('form');
       form.querySelector('input').value = 'Typed';
-      form.querySelector('[type=checkbox]').checked = true;
-      form.querySelector('[type=checkbox]').indeterminate = true;
+      form.querySelector<HTMLInputElement>('[type=checkbox]').checked = true;
+      form.querySelector<HTMLInputElement>('[type=checkbox]').indeterminate = true;
       form.querySelector('textarea').value = 'Edited';
       const selects = form.querySelectorAll('select');
       selects[0].selectedIndex = 1;
@@ -129,19 +129,22 @@ describe('form state and focus', () => {
       const result = morph(kind === 'document' ? document : document.body, input, {
         contentOnly: kind !== 'document',
         beforeUpdate: (_, target) => {
-          if (target.type === 'checkbox') assert.equal(target.indeterminate, true);
+          const input = target as HTMLInputElement;
+          if (input.type === 'checkbox') assert.equal(input.indeterminate, true);
         },
       });
       assert.equal(form.parentNode, parent);
       assert.equal(incoming.documentElement, sourceRoot);
       assert.equal(parent.firstChild, form);
       assert.equal(document.querySelector('input').value, 'Typed');
-      assert.equal(document.querySelector('[type=checkbox]').checked, true);
-      assert.equal(form.querySelector('[type=checkbox]').indeterminate, true);
+      assert.equal(document.querySelector<HTMLInputElement>('[type=checkbox]').checked, true);
+      assert.equal(form.querySelector<HTMLInputElement>('[type=checkbox]').indeterminate, true);
       assert.equal(document.querySelector('textarea').value, 'Edited');
       assert.equal(document.querySelector('select').selectedIndex, 1);
       assert.deepEqual(
-        [...document.querySelector('select[multiple]').options].map((n) => n.selected),
+        [...document.querySelector<HTMLSelectElement>('select[multiple]').options].map(
+          (n) => n.selected,
+        ),
         [false, true],
       );
       assert.equal(form.querySelector('input').value, 'Typed');
@@ -173,7 +176,7 @@ describe('form state and focus', () => {
     const result = contentOnly(template, '<b>New</b><span>More</span>');
     assert.equal(result, template);
     assert.deepEqual(
-      [...template.content.childNodes].map((n) => n.localName),
+      [...template.content.childNodes].map((n) => (n as Element).localName),
       ['b', 'span'],
     );
     assert.equal(template.childNodes.length, 0);
@@ -267,9 +270,9 @@ describe('form state and focus', () => {
   it('leaves no value attribute when a text input becomes a checkbox without one', () => {
     const document = documentWith('<body><main><input type="text" value="x"></main></body>'),
       root = document.querySelector('main');
-    root.firstChild.value = 'typed';
+    (root.firstChild as HTMLInputElement).value = 'typed';
     contentOnly(root, '<input type="checkbox" checked>');
-    const input = root.firstChild;
+    const input = root.firstChild as HTMLInputElement;
     assert.equal(input.type, 'checkbox');
     assert.equal(input.hasAttribute('value'), false);
     assert.equal(input.value, 'on');

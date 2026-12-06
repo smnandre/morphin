@@ -1,6 +1,6 @@
 type MorphKey = string | number | symbol;
 export type MorphInput = Node | string | Iterable<Node>;
-/** A CSS selector, or a predicate, evaluated on current elements. */
+/** A CSS selector, or a predicate, evaluated on current elements (skip also on incoming elements while keys are indexed). */
 type MorphRule = string | ((element: Element) => boolean);
 interface MorphWarning {
     /** 'duplicate-key': keys found more than once are not used for identity. */
@@ -13,13 +13,13 @@ export interface MorphOptions {
     consumeInput?: boolean;
     /** Morph only the content of current; current and its attributes stay. Live root control state is not copied from content input; textarea values follow native dirty-value behavior. Defaults to false. */
     contentOnly?: boolean;
-    /** Identity of an element: an attribute name (indexed with native queries) or a function. An empty value is no key. Defaults to 'id'. */
+    /** Identity of an element: a non-empty attribute name (indexed with native queries) or a function. An element with an empty value has no key. Defaults to 'id'. */
     key?: string | ((element: Element) => MorphKey | null | undefined);
     /** Elements left entirely as they are, attributes and content. Their descendants are never matched elsewhere. Defaults to '[data-morphin="false"]'. */
     skip?: MorphRule;
     /** Elements whose attributes are updated but whose content is left as it is. Their descendants are never matched elsewhere. */
     skipContent?: MorphRule;
-    /** Elements whose content is rebuilt from the incoming content instead of compared. */
+    /** Changed elements whose content is rebuilt from the incoming content instead of compared. Equal subtrees stay as they are. */
     replaceContent?: MorphRule;
     /** Form fields that keep their live value, checkedness or selection (by option value); their other attributes are updated. A rule evaluated during the morph: capture the active element beforehand if the rule depends on focus. */
     keepValue?: boolean | ((element: Element) => boolean);
@@ -31,7 +31,7 @@ export interface MorphOptions {
     beforeUpdate?: (current: Element, incoming: Element) => boolean | void;
     /** Advanced. Called before directly removing an unmatched current node; false leaves it connected in place. Does not run for descendants removed with an ancestor or for explicit replaceContent removals. Unlike keepMissing, it does not exclude unkeyed nodes from matching. */
     beforeRemove?: (current: Node) => boolean | void;
-    /** Receives warnings. Defaults to console.warn; throw from it for a strict mode. */
+    /** Receives duplicate-key warnings: duplicates in the current tree, and in incoming content when the current tree has keys. Defaults to console.warn; throw from it for a strict mode. */
     onWarning?: (warning: MorphWarning) => void;
 }
 /**

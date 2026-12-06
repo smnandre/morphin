@@ -4,6 +4,7 @@ import { JSDOM } from 'jsdom';
 import { morph } from '../src/morphin.ts';
 import { execFileSync } from 'node:child_process';
 import { dom } from '../src/dom.ts';
+import type { View } from '../src/dom.ts';
 
 describe('native DOM access', () => {
   const windows = [];
@@ -171,7 +172,7 @@ describe('native DOM access', () => {
     });
     assert.equal(view.dispatchEvent(new document.defaultView.Event('check')), true);
     assert.deepEqual(observed, [form, form, form]);
-    const identities = new Map([[form, 'current']]);
+    const identities = new Map<Node, string>([[form, 'current']]);
     assert.equal(identities.get(parent.firstChild), 'current');
     remove();
     assert.equal(parent.firstChild, null);
@@ -182,7 +183,7 @@ describe('native DOM access', () => {
     const document = documentWith(markup('name'));
     const form = document.querySelector('form');
     shadow(form, 'name');
-    const view = dom(form),
+    const view = dom(form) as View & HTMLFormElement,
       idControl = form.id,
       textControl = form.textContent;
     view.id = 'renamed';
@@ -196,7 +197,7 @@ describe('native DOM access', () => {
     assert.equal(form.method, methodControl);
     view.innerHTML = '<b>Updated</b>';
     assert.equal(view.children.length, 1);
-    assert.equal(view.firstChild.localName, 'b');
+    assert.equal((view.firstChild as Element).localName, 'b');
     view.textContent = 'Native text';
     assert.equal(view.innerHTML, 'Native text');
     assert.equal(form.textContent, textControl);
@@ -323,7 +324,7 @@ describe('DOM safety', () => {
             '</main>',
           {
             ...options(owner),
-            beforeUpdate(node) {
+            beforeUpdate(node): boolean | void {
               calls.set(node, (calls.get(node) ?? 0) + 1);
               if (veto) return node !== owner;
             },
@@ -332,7 +333,7 @@ describe('DOM safety', () => {
         assert.equal(owner.querySelector('input'), field);
         assert.equal(field.value, 'client');
         assert.notEqual(root.querySelector('aside input'), field);
-        assert.equal(root.querySelector('aside input').value, 'server');
+        assert.equal(root.querySelector<HTMLInputElement>('aside input').value, 'server');
         assert.ok([...calls.values()].every((count) => count === 1));
       });
     }
@@ -340,7 +341,7 @@ describe('DOM safety', () => {
   it('keeps later unkeyed siblings when an incompatible sibling is inserted', () => {
     const document = documentWith('<main><input value="old"><button>Keep</button></main>'),
       root = document.querySelector('main');
-    const [input, button] = root.children;
+    const [input, button] = root.children as HTMLCollectionOf<HTMLInputElement>;
     morph(root, '<strong>Inserted</strong><input value="new"><button>Keep</button>', {
       contentOnly: true,
     });
@@ -364,7 +365,7 @@ describe('DOM safety', () => {
     assert.equal(morph(template, '<strong>New</strong>', { contentOnly: true }), template);
     const nodes = [...template.content.childNodes];
     assert.equal(nodes.length, 1);
-    assert.equal(nodes[0].localName, 'strong');
+    assert.equal((nodes[0] as Element).localName, 'strong');
     assert.equal(nodes[0].textContent, 'New');
     assert.equal(template.childNodes.length, 0);
   });

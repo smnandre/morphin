@@ -114,7 +114,7 @@ function dirty(root,rand){
 // The default identity through a custom key: same expected results, other code paths.
 // Runs a morph in one of the two scopes: 'morph' (the root, incoming given as its single node when
 // the input is a node list) or 'contentOnly' (the content of current).
-const apply=(morph,mode,current,source,input,options)=>mode==='morph'?morph(current,input==='nodes'?source[0]:source,options):morph(current,source,{...options,contentOnly:true});
+const apply=(morph,mode,current,source,input,options?)=>mode==='morph'?morph(current,input==='nodes'?source[0]:source,options):morph(current,source,{...options,contentOnly:true});
 
 export const customKey=()=>({key:n=>n.getAttribute('id')?'#'+n.getAttribute('id'):null});
 // Children of elements with class b are rebuilt: the result must still match, identities aside.
@@ -169,7 +169,7 @@ export function checkVetoes({document,morph},seed,mode,input,skip=false){
     const source=input==='string'?html:input==='fragment'?parse(document,html):[...parse(document,html).childNodes];
     // Decided on the classes before the morph: attributes change during it.
     const whole=new Set(frozen.filter(f=>f[1]).map(f=>f[0])),parts=new Set(frozen.filter(f=>!f[1]).map(f=>f[0]));
-    const options={skipContent:n=>parts.has(n)};
+    const options:Record<string,(n:Node)=>boolean|undefined>={skipContent:n=>parts.has(n)};
     if(skip)options.skip=n=>whole.has(n);else options.beforeUpdate=n=>!whole.has(n)&&undefined;
     apply(morph,mode,current,source,input,options);
     for(const [n,isWhole,markup,attributes,nodes] of frozen){
@@ -203,7 +203,7 @@ export function checkKeeps({document,morph},seed,mode,input){
     const container=stage(document);
     container.innerHTML=mode==='morph'?`<main id="root">${from}</main>`:from;
     const current=mode==='morph'?container.firstChild:container;
-    const kept=new Set(current.querySelectorAll('[data-x="1"]'));
+    const kept=new Set<Element>(current.querySelectorAll('[data-x="1"]'));
     const attributes=new Map([...kept].map(n=>[n,String(n.getAttributeNames().map(a=>a+'='+n.getAttribute(a)))]));
     const ancestors=new Map([...kept].map(n=>{const list=[];for(let p=n.parentNode;p&&p!==current;p=p.parentNode)list.push(p);return [n,list];}));
     const html=mode==='morph'?`<main id="root">${to}</main>`:to;

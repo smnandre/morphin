@@ -6,7 +6,7 @@ import { discard, keepsNode, rule } from './policy.ts';
 // Public types. Only MorphInput and MorphOptions are exported; the others describe option fields.
 type MorphKey = string | number | symbol;
 export type MorphInput = Node | string | Iterable<Node>;
-/** A CSS selector, or a predicate, evaluated on current elements. */
+/** A CSS selector, or a predicate, evaluated on current elements (skip also on incoming elements while keys are indexed). */
 type MorphRule = string | ((element: Element) => boolean);
 
 interface MorphWarning {
@@ -21,13 +21,13 @@ export interface MorphOptions {
   consumeInput?: boolean;
   /** Morph only the content of current; current and its attributes stay. Live root control state is not copied from content input; textarea values follow native dirty-value behavior. Defaults to false. */
   contentOnly?: boolean;
-  /** Identity of an element: an attribute name (indexed with native queries) or a function. An empty value is no key. Defaults to 'id'. */
+  /** Identity of an element: a non-empty attribute name (indexed with native queries) or a function. An element with an empty value has no key. Defaults to 'id'. */
   key?: string | ((element: Element) => MorphKey | null | undefined);
   /** Elements left entirely as they are, attributes and content. Their descendants are never matched elsewhere. Defaults to '[data-morphin="false"]'. */
   skip?: MorphRule;
   /** Elements whose attributes are updated but whose content is left as it is. Their descendants are never matched elsewhere. */
   skipContent?: MorphRule;
-  /** Elements whose content is rebuilt from the incoming content instead of compared. */
+  /** Changed elements whose content is rebuilt from the incoming content instead of compared. Equal subtrees stay as they are. */
   replaceContent?: MorphRule;
   /** Form fields that keep their live value, checkedness or selection (by option value); their other attributes are updated. A rule evaluated during the morph: capture the active element beforehand if the rule depends on focus. */
   keepValue?: boolean | ((element: Element) => boolean);
@@ -39,7 +39,7 @@ export interface MorphOptions {
   beforeUpdate?: (current: Element, incoming: Element) => boolean | void;
   /** Advanced. Called before directly removing an unmatched current node; false leaves it connected in place. Does not run for descendants removed with an ancestor or for explicit replaceContent removals. Unlike keepMissing, it does not exclude unkeyed nodes from matching. */
   beforeRemove?: (current: Node) => boolean | void;
-  /** Receives warnings. Defaults to console.warn; throw from it for a strict mode. */
+  /** Receives duplicate-key warnings: duplicates in the current tree, and in incoming content when the current tree has keys. Defaults to console.warn; throw from it for a strict mode. */
   onWarning?: (warning: MorphWarning) => void;
 }
 
@@ -114,7 +114,7 @@ function increasing(seq: number[], positions: number[]): number[] {
 }
 
 function parseHTML(doc: Document, html: string) {
-  const template = d(doc).createElement('template');
+  const template = doc.createElement('template');
   template.innerHTML = html;
   return template.content as DocumentFragment;
 }
@@ -150,6 +150,9 @@ class Morph implements State {
 
   constructor(current: Node, options: MorphOptions | null, o: MorphOptions, owned: boolean) {
     const k = o.key;
+    if (k === '') {
+      throw TypeError('morph() key must be a non-empty attribute name or a function');
+    }
     const attr = k == null ? 'id' : typeof k === 'string' ? k : null;
     const skip = o.skip;
     const inner = o.skipContent;
@@ -232,7 +235,13 @@ class Morph implements State {
     // Without index options and without templates or ignored regions (one native probe), ids come from a
     // walk of a flat list or from one native query; in Firefox a JS walk of a deep tree costs up to twice
     // as much. Templates and ignored regions need the full walk below.
-    if (this._probe && content(root) === root && !this._skipped(root)) {
+    // A current root whose content is kept goes through the walk, which leaves that content out.
+    if (
+      this._probe &&
+      content(root) === root &&
+      !this._skipped(root) &&
+      !(source && this._skipContent?.(root))
+    ) {
       const view = d(root);
       if (!view.querySelector(this._probe)) {
         // A flat list is walked (fewer calls than a native query); a nested tree is queried once.
@@ -372,8 +381,8 @@ class Morph implements State {
     return true;
   }
 
-  // Morphs a into b. root: a is the morph root (its update hook does not apply; with contentOnly, it is the
-  // container). fresh: a is a new node built from b.
+  // Morphs a into b. root: a's update hook and attribute copy do not apply (a is the contentOnly
+  // container, or a shallow clone of b). fresh: a is a new node built from b.
   _patch(a: Node, b: Node, root = false, fresh = false, av: View = d(a), bv: View = d(b)): void {
     // Text and comments are updated directly: hooks and boundaries apply to elements.
     if (av.nodeType === 3 || av.nodeType === 8) {
@@ -393,9 +402,8 @@ class Morph implements State {
         }
       } else if (!special || !hasControls(a)) {
         return;
-      }
-      // Equal markup, live form state to copy.
-      else if (
+      } else if (
+        // Equal markup, live form state to copy.
         this._simple &&
         !this._duplicates &&
         !av.matches?.('template') &&
@@ -764,7 +772,6 @@ function run(
   const target = (direct ? input : inside ? carrier : targets[0]) as Node;
   const m = new Morph(current, options, o, owned);
   const nodes = m._nodes;
-  const get = m._key;
   const warn = o.onWarning || warning;
   // Unchanged tree without options: one comparison.
   if (!options && !m._special) {
@@ -825,12 +832,6 @@ function run(
   }
   const before = d(current).previousSibling;
   const end = d(current).nextSibling;
-  const matched = targets.find(
-    (t) => compatible(current, t) && (get(current) ?? null) === (get(t) ?? null),
-  );
-  if (matched) {
-    claim(matched, current, m);
-  }
   m._reconcile(parent, carrier!, current, end, false);
   m._finish();
   const result = before ? d(before).nextSibling : d(parent).firstChild;
@@ -869,7 +870,8 @@ function cloneInput(node: Node, clone: Node = d(node).cloneNode(true)): Node {
 // Returns what refocuses the focused element, with its text selection, if the morph detached it (moved
 // without moveBefore()) or replaced it (found again by id); null when nothing inside current has focus.
 function captureFocus(doc: Document, current: Node): (() => void) | null {
-  const document = d(doc);
+  // A document is never a form: no view needed.
+  const document = doc;
   const active = document.activeElement;
   const id = d(active)?.id;
   if (!active || active === document.body || !d(current).contains?.(active)) {
@@ -915,7 +917,8 @@ export function morph(current: Node, input: MorphInput | null, options?: MorphOp
     current = documentElement;
     view = d(current);
   }
-  const doc = view.ownerDocument || current;
+  // A document has no ownerDocument: it is its own.
+  const doc = (view.ownerDocument || current) as Document;
   const o = options || NONE;
   const mode = o.contentOnly ? 0 : 1;
   // contentOnly, keepFocus and consumeInput alone keep the unchanged-tree shortcut and plain paths.
@@ -927,8 +930,8 @@ export function morph(current: Node, input: MorphInput | null, options?: MorphOp
       break;
     }
   }
-  const restore = o.keepFocus === false ? null : captureFocus(doc, current);
+  const refocus = o.keepFocus === false ? null : captureFocus(doc, current);
   const result = run(current, input, only ? null : o, mode, doc, o.consumeInput === true);
-  restore?.();
+  refocus?.();
   return result;
 }

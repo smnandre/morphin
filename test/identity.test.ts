@@ -10,11 +10,6 @@ describe('keyed reservations', () => {
     windows.push(window);
     return window.document;
   }
-  function fragment(document, markup) {
-    const template = document.createElement('template');
-    template.innerHTML = markup;
-    return template.content;
-  }
   afterEach(() => {
     for (const window of windows.splice(0)) window.close();
   });

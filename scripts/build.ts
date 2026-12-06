@@ -36,7 +36,7 @@ const result = await minify(
   },
 );
 await writeFile(join(dist, 'morphin.js'), result.code + '\n');
-await writeFile(join(dist, 'morphin.js.map'), result.map);
+await writeFile(join(dist, 'morphin.js.map'), result.map as string);
 
 // Public declarations come from the sources. Only the entry declaration is shipped: the public types
 // live in src/morphin.ts.
