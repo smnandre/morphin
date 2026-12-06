@@ -1,4 +1,4 @@
-// Shared by source/package tests and managed Chromium. Assert state and identity, not only markup.
+// Shared by source/package tests and managed browsers. Assert state and identity, not only markup.
 const html = 'http://www.w3.org/1999/xhtml';
 const svg = 'http://www.w3.org/2000/svg';
 const xlink = 'http://www.w3.org/1999/xlink';
@@ -11,7 +11,7 @@ const root = (document, markup) => {
   return template.content.firstChild;
 };
 
-export const contracts = [
+export const scenarios = [
   ...[false, true].flatMap((contentOnly) =>
     [false, true].map((custom) => ({
       name: `skip preserves the entire boundary (${contentOnly ? 'content' : 'outer'}, ${custom ? 'predicate' : 'default'})`,

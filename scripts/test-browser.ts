@@ -16,11 +16,11 @@ for (const [globalName, entry] of entries) {
   });
   scripts.push(output.outputFiles[0].text);
 }
-// The differential fuzzer (test/fuzz.mjs) also runs natively: jsdom has no moveBefore() and its own
+// The differential fuzzer (test/fuzz.ts) also runs natively: jsdom has no moveBefore() and its own
 // parser and form controls.
 const fuzzer = (
   await build({
-    entryPoints: [resolve('test/fuzz.mjs')],
+    entryPoints: [resolve('test/fuzz.ts')],
     bundle: true,
     format: 'iife',
     globalName: 'Fuzz',
@@ -28,12 +28,12 @@ const fuzzer = (
     write: false,
   })
 ).outputFiles[0].text;
-const contracts = (
+const scenarios = (
   await build({
-    entryPoints: [resolve('test/contracts.mjs')],
+    entryPoints: [resolve('test/scenarios.ts')],
     bundle: true,
     format: 'iife',
-    globalName: 'Contracts',
+    globalName: 'Scenarios',
     platform: 'browser',
     write: false,
   })
@@ -306,16 +306,16 @@ async function check(type) {
       }),
     ]);
     assert.ok(result.checks > 200);
-    await page.addScriptTag({ content: contracts + '\n' + fuzzer });
-    result.contracts = await page.evaluate(() => {
-      for (const { name, run } of Contracts.contracts) {
+    await page.addScriptTag({ content: scenarios + '\n' + fuzzer });
+    result.scenarios = await page.evaluate(() => {
+      for (const { name, run } of Scenarios.scenarios) {
         try {
           run({ document, morph: Morphin.morph });
         } catch (error) {
           throw Error(name + ': ' + error.message);
         }
       }
-      return Contracts.contracts.length;
+      return Scenarios.scenarios.length;
     });
     result.fuzzed = await page.evaluate(
       (seeds) => Fuzz.fuzz({ document, morph: Morphin.morph }, 1, seeds),

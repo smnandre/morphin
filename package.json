@@ -23,22 +23,22 @@
     "dist",
     "README.md",
     "LICENSE",
-    "docs"
+    "API.md"
   ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/smnandre/morphin.git"
   },
   "scripts": {
-    "build": "node scripts/time-run.mjs build node scripts/build.mjs",
-    "test": "node scripts/time-run.mjs unit node --test test/*.test.mjs",
-    "test:browser": "node scripts/time-run.mjs browsers node scripts/test-browser.mjs",
-    "test:types": "node scripts/time-run.mjs types tsc --noEmit --module NodeNext --moduleResolution NodeNext --target ES2022 --lib ES2022,DOM --strict --skipLibCheck fixtures/consumer.ts",
-    "check": "node scripts/time-run.mjs check node scripts/check.mjs",
-    "lint": "node scripts/time-run.mjs lint eslint src",
-    "format:check": "node scripts/time-run.mjs format prettier --check \"src/**/*.{js,mjs,ts}\"",
-    "size": "node scripts/time-run.mjs size node scripts/size.mjs",
-    "verify": "node scripts/time-run.mjs verify node scripts/verify.mjs",
+    "build": "node scripts/time-run.ts build node scripts/build.ts",
+    "test": "node scripts/time-run.ts unit node --test test/*.test.ts",
+    "test:browser": "node scripts/time-run.ts browsers node scripts/test-browser.ts",
+    "test:types": "node scripts/time-run.ts types tsc --noEmit --module NodeNext --moduleResolution NodeNext --target ES2022 --lib ES2022,DOM --strict test/types.ts",
+    "typecheck": "node scripts/time-run.ts typecheck tsc -p .",
+    "check": "node scripts/time-run.ts check node scripts/check.ts",
+    "format:check": "node scripts/time-run.ts format prettier --check \"src/**/*.ts\"",
+    "size": "node scripts/time-run.ts size node scripts/size.ts",
+    "verify": "node scripts/time-run.ts verify node scripts/verify.ts",
     "prepack": "pnpm build && pnpm check"
   },
   "devDependencies": {
@@ -47,7 +47,6 @@
     "jsdom": "31.0.1",
     "playwright": "1.65.0",
     "prettier": "3.10.1",
-    "eslint": "10.15.0",
     "typescript": "5.8.3"
   }
 }

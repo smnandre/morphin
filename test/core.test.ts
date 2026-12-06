@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import { JSDOM } from 'jsdom';
-import { morph } from '../src/morphin.mjs';
+import { morph } from '../src/morphin.ts';
 
 describe('morph API', () => {
   const windows = [];

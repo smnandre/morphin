@@ -36,6 +36,3 @@ export interface MorphOptions {
   /** Receives warnings. Defaults to console.warn; throw from it for a strict mode. */
   onWarning?: (warning: MorphWarning) => void;
 }
-
-/** Morph current toward incoming. Returns the root: current, or its replacement when the root tag changes; with contentOnly, current. */
-export function morph(current: Node, incoming: MorphInput | null, options?: MorphOptions): Node;

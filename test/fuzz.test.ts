@@ -1,13 +1,13 @@
 import {after,it} from 'node:test';
 import {JSDOM} from 'jsdom';
-import {morph as engine} from '../src/morphin.mjs';
-import {check,checkFocus,checkSkippedRegions,checkKeeps,checkVetoes,customKey,hooks,rebuild} from './fuzz.mjs';
+import {morph as engine} from '../src/morphin.ts';
+import {check,checkFocus,checkSkippedRegions,checkKeeps,checkVetoes,customKey,hooks,rebuild} from './fuzz.ts';
 
 const morph = process.env.MORPHIN_CONSUME_INPUT === '1'
     ? (current, input, options) => engine(current, input, { ...options, consumeInput: true })
     : engine;
 
-// Random differential tests (see fuzz.mjs). MORPHIN_FUZZ_RUNS raises the number of seeds.
+// Random differential tests (see fuzz.ts). MORPHIN_FUZZ_RUNS raises the number of seeds.
 const window=new JSDOM('<!doctype html><body></body>').window,env={document:window.document,morph};
 after(()=>window.close());
 const runs=Number(process.env.MORPHIN_FUZZ_RUNS||400);

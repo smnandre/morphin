@@ -16,7 +16,7 @@ jobs:
       - run: pnpm test:types
       - run: pnpm check
       - run: pnpm verify
-      - run: pnpm lint
+      - run: pnpm typecheck
       - run: pnpm format:check
       - run: pnpm size
       - run: pnpm exec playwright install --with-deps chromium firefox webkit

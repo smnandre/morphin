@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import { JSDOM } from 'jsdom';
-import { morph } from '../src/morphin.mjs';
+import { morph } from '../src/morphin.ts';
 import { execFileSync } from 'node:child_process';
-import { dom } from '../src/dom.mjs';
+import { dom } from '../src/dom.ts';
 
 describe('native DOM access', () => {
   const windows = [];
@@ -90,7 +90,7 @@ describe('native DOM access', () => {
         import assert from 'node:assert/strict';
         for(const key of ['window','document','Node','Element','HTMLFormElement'])
             Object.defineProperty(globalThis,key,{get(){throw Error('DOM global read: '+key);}});
-        const {dom}=await import(${JSON.stringify(new URL('../src/dom.mjs', import.meta.url).href)});
+        const {dom}=await import(${JSON.stringify(new URL('../src/dom.ts', import.meta.url).href)});
         for(const value of [null,undefined,{},0,'form'])assert.equal(dom(value),value);
     `,
     ]);

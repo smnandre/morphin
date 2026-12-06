@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 const [name, command, ...args] = process.argv.slice(2);
-if (!name || !command) throw Error('Usage: time-run.mjs label command ...args');
+if (!name || !command) throw Error('Usage: time-run.ts label command ...args');
 const startedAt = new Date().toISOString();
 const start = performance.now();
 const directory = resolve('artifacts/run-timings');

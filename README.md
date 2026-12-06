@@ -121,7 +121,7 @@ Two hooks run during the update:
 - `beforeUpdate(current, incoming)`: return `false` to leave an element and its content unchanged.
 - `beforeRemove(node)`: return `false` to keep a node that would be removed.
 
-Hooks are synchronous. Run asynchronous work, request ordering and component lifecycle before or after `morph()`. The [API reference](docs/API.md) describes when each hook runs and which nodes it sees.
+Hooks are synchronous. Run asynchronous work, request ordering and component lifecycle before or after `morph()`. The [API reference](API.md) describes when each hook runs and which nodes it sees.
 
 ## Security
 
@@ -135,7 +135,7 @@ Importing the module needs no browser globals. Calling `morph()` needs a DOM imp
 
 ## Documentation
 
-- [API reference](docs/API.md): every option, input type, hook and form rule
+- [API reference](API.md): every option, input type, hook and form rule
 
 ## License
 

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 const bytes = await readFile('dist/morphin.js');
 let sourceBytes = 0;
 for (const name of await readdir('src'))
-  if (name.endsWith('.mjs') || name.endsWith('.js'))
+  if (name.endsWith('.ts'))
     sourceBytes += (await readFile('src/' + name)).length;
 const result = {
   node: process.version,

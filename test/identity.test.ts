@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import { JSDOM } from 'jsdom';
-import { morph } from '../src/morphin.mjs';
+import { morph } from '../src/morphin.ts';
 
 describe('keyed reservations', () => {
   const windows = [];
@@ -19,7 +19,7 @@ describe('keyed reservations', () => {
     for (const window of windows.splice(0)) window.close();
   });
 
-  // Found by the fuzzer (test/fuzz.mjs).
+  // Found by the fuzzer (test/fuzz.ts).
   it('keeps a node inside a skipContent ancestor that is moved itself', () => {
     const document = setup(
       '<main><fieldset id="d"><section id="s"></section><span id="v">g<div id="d"><form id="f">x</form></div></span></fieldset></main>',

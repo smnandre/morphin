@@ -1,14 +1,17 @@
-import { dom } from './dom.mjs';
-import { html, key, content, compatibleNodes as compatible } from './nodes.mjs';
-import { record, claim } from './registry.mjs';
-import { discard, keepsNode, rule } from './policy.mjs';
+import { dom, type View } from './dom.ts';
+import { html, key, content, compatibleNodes as compatible } from './nodes.ts';
+import { record, claim, type Entry, type State } from './registry.ts';
+import type { MorphInput, MorphKey, MorphOptions, MorphWarning } from './types.ts';
+
+export type { MorphInput, MorphKey, MorphOptions, MorphRule, MorphWarning } from './types.ts';
+import { discard, keepsNode, rule } from './policy.ts';
 
 const d = dom;
 // Shared stand-in for absent options: allocated once, never written.
-const NONE = Object.freeze({});
+const NONE: MorphOptions = Object.freeze({});
 const ONE_ROOT = 'morph() must produce one root node';
 const PROBE = 'template,[data-morphin="false"]';
-const OPTIONS = [
+const OPTIONS: (keyof MorphOptions)[] = [
   'key',
   'skip',
   'skipContent',
@@ -19,36 +22,39 @@ const OPTIONS = [
   'beforeRemove',
   'onWarning',
 ];
-const warning = (w) => console.warn('Morphin: ' + w.message, w.details);
+const warning = (w: MorphWarning) => console.warn('Morphin: ' + w.message, w.details);
 const controlSelector = 'template,input,textarea,select,option';
-const children = (n) => d(content(n)).childNodes;
-const hasControls = (n) => d(n).matches?.(controlSelector) || d(n).querySelector?.(controlSelector);
+const children = (n: Node) => d(content(n)).childNodes;
+const hasControls = (n: Node) =>
+  d(n).matches?.(controlSelector) || d(n).querySelector?.(controlSelector);
 // Live state of a kept field: value and checkedness, or the selected option values.
-const live = (v, tag) =>
+type LiveState = [string, boolean] | string[];
+type Selection = [select: Node, index: number, values: boolean[] | null];
+const live = (v: View, tag: string): LiveState | null =>
   tag === 'select'
     ? Array.from(v.selectedOptions, (n) => n.value)
     : (tag === 'input' && v.type !== 'file') || tag === 'textarea'
       ? [v.value, v.checked]
       : null;
-function restore(v, state) {
+function restore(v: View, state: LiveState) {
   if (v.localName === 'select') {
     for (const n of v.options) {
-      n.selected = state.includes(n.value);
+      n.selected = (state as string[]).includes(n.value);
     }
     return;
   }
   if (v.value !== state[0]) {
-    v.value = state[0];
+    v.value = state[0] as string;
   }
   if (v.checked !== state[1]) {
-    v.checked = state[1];
+    v.checked = state[1] as boolean;
   }
 }
 
 // Incoming positions of a longest increasing subsequence of seq (patience sorting).
-function increasing(seq, positions) {
-  const tails = [];
-  const previous = [];
+function increasing(seq: number[], positions: number[]): number[] {
+  const tails: number[] = [];
+  const previous: number[] = [];
   for (let i = 0; i < seq.length; i++) {
     let low = 0;
     let high = tails.length;
@@ -63,24 +69,49 @@ function increasing(seq, positions) {
     previous[i] = low ? tails[low - 1] : -1;
     tails[low] = i;
   }
-  const result = [];
+  const result: number[] = [];
   for (let i = tails.length ? tails[tails.length - 1] : -1; i >= 0; i = previous[i]) {
     result.push(positions[i]);
   }
   return result;
 }
 
-function parseHTML(doc, html) {
+function parseHTML(doc: Document, html: string) {
   const template = d(doc).createElement('template');
   template.innerHTML = html;
-  return template.content;
+  return template.content as DocumentFragment;
 }
 
-// One morph. Its fields are the morph state, also read by policy.mjs and registry.mjs
+// One morph. Its fields are the morph state, also read by policy.ts and registry.ts
 // (`_`-prefixed fields are mangled in the build). Methods live on the prototype, so a call allocates
 // state, not closures.
-class Morph {
-  constructor(current, options, o, owned) {
+class Morph implements State {
+  // Declared, not initialized: the constructor assigns every field, and the build emits no field
+  // definitions.
+  declare _owned: boolean;
+  declare _nodes: Map<Node, Entry>;
+  declare _matchCount: boolean;
+  declare _keySelector: string | null;
+  declare _key: (node: Node) => MorphKey | null | undefined;
+  declare _beforeUpdate: MorphOptions['beforeUpdate'];
+  declare _beforeRemove: MorphOptions['beforeRemove'];
+  declare _keepMissing: ((node: Node) => boolean) | null;
+  declare _skip: ((node: Node) => boolean) | null;
+  declare _skipContent: ((node: Node) => boolean) | null;
+  declare _replace: ((node: Node) => boolean) | null;
+  declare _keep: ((node: Node) => boolean) | null;
+  declare _probe: string | null;
+  declare _pending: Node[] | null;
+  declare _selections: Selection[] | null;
+  declare _forced: Set<Node> | null;
+  declare _simple: boolean;
+  declare _current: Node;
+  declare _special: boolean | null;
+  declare _unkeyed: boolean;
+  declare _duplicates: Set<MorphKey> | null;
+  declare _round: number;
+
+  constructor(current: Node, options: MorphOptions | null, o: MorphOptions, owned: boolean) {
     const k = o.key;
     const attr = k == null ? 'id' : typeof k === 'string' ? k : null;
     const skip = o.skip;
@@ -92,28 +123,29 @@ class Morph {
     // Identity: an attribute, indexed with native queries, or a function. An empty value is no key.
     this._keySelector =
       attr &&
-      '[' + attr.replace(/[^a-z_-]/giu, (c) => '\\' + c.codePointAt(0).toString(16) + ' ') + ']';
+      '[' + attr.replace(/[^a-z_-]/giu, (c) => '\\' + c.codePointAt(0)!.toString(16) + ' ') + ']';
     this._key =
       attr === 'id'
         ? key
         : attr
-          ? (n) => {
+          ? (n: Node) => {
               const v = d(n);
               return (v?.nodeType === 1 && v.getAttribute(attr)) || null;
             }
-          : (n) => {
+          : (n: Node) => {
               if (d(n)?.nodeType !== 1) return null;
-              const value = k(n);
-              return value === '' ? null : value;
+              const value = (k as (element: Element) => MorphKey | null | undefined)(n as Element);
+              // false, from untyped callers, also means no key.
+              return value === '' || (value as unknown) === false ? null : value;
             };
     this._beforeUpdate = o.beforeUpdate;
     this._beforeRemove = o.beforeRemove;
-    this._keepUnmatched = rule(o.keepMissing);
+    this._keepMissing = rule(o.keepMissing);
     // Rules on current elements; skipped regions are completely opaque.
     this._skip = skip == null ? null : rule(skip);
     this._skipContent = rule(inner);
     this._replace = rule(o.replaceContent);
-    this._keep = o.keepValue === true ? () => true : rule(o.keepValue);
+    this._keep = o.keepValue === true ? () => true : rule(o.keepValue || null);
     // With selector rules and an attribute key, one native probe tells whether the fast key index applies.
     this._probe =
       !attr || typeof skip === 'function' || typeof inner === 'function'
@@ -124,8 +156,8 @@ class Morph {
     this._selections = null;
     this._forced = null;
     this._simple = !options;
-    // Without options, the unchanged-tree shortcut needs it now; otherwise the key index finds it.
-    // Whether the current tree holds form controls or templates; computed when first needed.
+    // Whether the current tree holds form controls or templates. Without options, the unchanged-tree
+    // shortcut needs it now; otherwise it is computed when first needed.
     this._current = current;
     this._special = options ? null : !!hasControls(current);
     this._unkeyed = false;
@@ -133,25 +165,24 @@ class Morph {
     this._round = 0;
   }
 
-  _keyed(n) {
-    const k = this._key(n);
-    return k != null && k !== false;
+  _keyed(n: Node) {
+    return this._key(n) != null;
   }
 
   // Rules apply to elements only.
-  _modeOf(n, view = d(n)) {
-    return view?.nodeType === 1 &&
+  _skipped(n: Node, view: View = d(n)): boolean {
+    return (
+      view?.nodeType === 1 &&
       (this._skip ? this._skip(n) : view.getAttribute('data-morphin') === 'false')
-      ? 'skip'
-      : 'morph';
+    );
   }
 
   // Keys of a tree, ambiguous ones mapped to null. Ignored regions and skipped subtrees are left out.
-  _index(root, source) {
-    const map = new Map();
+  _index(root: Node, source: boolean): Map<MorphKey, Node | null> {
+    const map = new Map<MorphKey, Node | null>();
     const get = this._key;
-    const put = (n, k) => {
-      if (k != null && k !== false) {
+    const put = (n: Node, k: MorphKey | null | undefined) => {
+      if (k != null) {
         const seen = map.get(k);
         if (seen !== undefined) {
           (this._duplicates ??= new Set()).add(k);
@@ -164,12 +195,12 @@ class Morph {
     // Without index options and without templates or ignored regions (one native probe), ids come from a
     // walk of a flat list or from one native query; in Firefox a JS walk of a deep tree costs up to twice
     // as much. Templates and ignored regions need the full walk below.
-    if (this._probe && content(root) === root && this._modeOf(root) === 'morph') {
+    if (this._probe && content(root) === root && !this._skipped(root)) {
       const view = d(root);
       if (!view.querySelector(this._probe)) {
         // A flat list is walked (fewer calls than a native query); a nested tree is queried once.
         let e = view.firstElementChild;
-        let v;
+        let v: View;
         for (; e; e = v.nextElementSibling) {
           v = d(e);
           if (v.firstElementChild) {
@@ -179,21 +210,21 @@ class Morph {
         }
         if (e) {
           map.clear();
-          for (const n of view.querySelectorAll(this._keySelector)) {
+          for (const n of view.querySelectorAll(this._keySelector!)) {
             put(n, get(n));
           }
         }
         return map;
       }
     }
-    const walk = (n, child) => {
+    const walk = (n: Node, child?: boolean) => {
       if (child) put(n, get(n));
-      const b = this._modeOf(n);
+      const skipped = this._skipped(n);
       // Kept content stays out of identity matching, so no keyed node is taken out of it.
       if (source && this._skipContent && d(n).nodeType === 1 && this._skipContent(n)) {
         return;
       }
-      if (b === 'skip') {
+      if (skipped) {
         return;
       }
       // Identity and protection rules concern elements; template contents still use content(n).
@@ -205,7 +236,7 @@ class Morph {
     return map;
   }
 
-  _attributes(a, b) {
+  _attributes(a: Node, b: Node) {
     const av = d(a);
     const bv = d(b);
     // Qualified names and values alone cannot prove equality: namespaces and prefixes matter,
@@ -230,7 +261,7 @@ class Morph {
   }
 
   // Copies live form state. Select selections are applied in finish(), after their options exist.
-  _sync(a, b, instant = false) {
+  _sync(a: Node, b: Node, instant = false) {
     const av = d(a);
     const bv = d(b);
     const tag = av.localName;
@@ -271,15 +302,15 @@ class Morph {
 
   // Pairs the form controls of two equal-markup subtrees (positions match). With copy, copies their live
   // state; otherwise tells whether it already matches what isEqualNode cannot see (templates hide content).
-  _controls(a, b, copy) {
+  _controls(a: Node, b: Node, copy?: boolean) {
     const av = d(a);
     const bv = d(b);
     const self = av.matches?.(controlSelector);
     if (!self && !av.querySelector?.(controlSelector)) {
       return true;
     }
-    const old = self ? [a] : av.querySelectorAll(controlSelector);
-    const next = self ? [b] : bv.querySelectorAll(controlSelector);
+    const old: ArrayLike<Node> = self ? [a] : av.querySelectorAll(controlSelector);
+    const next: ArrayLike<Node> = self ? [b] : bv.querySelectorAll(controlSelector);
     for (let i = 0; i < old.length; i++) {
       if (copy) {
         this._sync(old[i], next[i], true);
@@ -306,7 +337,7 @@ class Morph {
 
   // Morphs a into b. root: a is the morph root (its update hook does not apply; with contentOnly, it is the
   // container). fresh: a is a new node built from b.
-  _patch(a, b, root = false, fresh = false, av = d(a), bv = d(b)) {
+  _patch(a: Node, b: Node, root = false, fresh = false, av: View = d(a), bv: View = d(b)): void {
     // Text and comments are updated directly: hooks and boundaries apply to elements.
     if (av.nodeType === 3 || av.nodeType === 8) {
       if (av.data !== bv.data) {
@@ -331,7 +362,7 @@ class Morph {
         this._simple &&
         !this._duplicates &&
         !av.matches?.('template') &&
-        this._modeOf(a, av) === 'morph' &&
+        !this._skipped(a, av) &&
         !av.querySelector?.(PROBE)
       ) {
         this._controls(a, b, true);
@@ -340,12 +371,17 @@ class Morph {
     }
     // An element without attributes cannot carry data-morphin: only a custom skip rule can apply.
     const attrs = av.nodeType === 1 && av.hasAttributes();
-    const kind = attrs || this._skip ? this._modeOf(a, av) : 'morph';
+    const skipped = (attrs || !!this._skip) && this._skipped(a, av);
     const plain = this._simple && !root && !fresh;
-    if (kind === 'skip') {
+    if (skipped) {
       return;
     }
-    if (!plain && !root && this._beforeUpdate && this._beforeUpdate(a, b) === false) {
+    if (
+      !plain &&
+      !root &&
+      this._beforeUpdate &&
+      this._beforeUpdate(a as Element, b as Element) === false
+    ) {
       return;
     }
     // Kept fields: their live state is saved here and restored once the element is updated.
@@ -376,7 +412,14 @@ class Morph {
 
   // Reconciles parent's children from cursor to end with target's children: pairwise while aligned,
   // then the divergent remainder.
-  _reconcile(parent, target, cursor, end, replace, first = d(target).firstChild) {
+  _reconcile(
+    parent: Node,
+    target: Node,
+    cursor: Node | null,
+    end: Node | null,
+    replace: boolean,
+    first: Node | null = d(target).firstChild,
+  ) {
     let t = first;
     const nodes = this._nodes;
     if (!replace) {
@@ -394,9 +437,8 @@ class Morph {
         if (match ? match !== cursor : !this._unkeyed && (this._keyed(t) || this._keyed(cursor))) {
           break;
         }
-        // Fixed claims and kept nodes need the divergent pass.
         // Kept nodes need the divergent pass.
-        if (this._keepUnmatched && keepsNode(cursor, this)) {
+        if (this._keepMissing && keepsNode(cursor, this)) {
           break;
         }
         this._patch(cursor, t, false, false, av, bv);
@@ -411,7 +453,14 @@ class Morph {
 
   // Inserts the node for t at cursor: its match, or a new node. Returns the next cursor, or false
   // when nothing was inserted.
-  _place(parent, t, match, cursor, replace, token) {
+  _place(
+    parent: Node,
+    t: Node,
+    match: Node | null | undefined,
+    cursor: Node | null,
+    replace: boolean,
+    token: number,
+  ): Node | null {
     const bv = d(t);
     const nodes = this._nodes;
     let node = match;
@@ -440,7 +489,7 @@ class Morph {
       // moveBefore() keeps focus, iframes and animations; it throws across roots, where insertBefore() is used.
       if (match && d(parent).moveBefore && d(node).parentNode) {
         try {
-          d(parent).moveBefore(node, cursor);
+          d(parent).moveBefore!(node, cursor);
         } catch {
           d(parent).insertBefore(node, cursor);
         }
@@ -456,9 +505,15 @@ class Morph {
 
   // Matches the remaining incoming siblings by key, then by order among compatible unkeyed nodes;
   // removes or defers the removal of unused current siblings.
-  _divergent(parent, start, cursor, end, replace) {
-    const old = [];
-    const list = [];
+  _divergent(
+    parent: Node,
+    start: Node | null,
+    cursor: Node | null,
+    end: Node | null,
+    replace: boolean,
+  ) {
+    const old: Node[] = [];
+    const list: Node[] = [];
     const token = ++this._round;
     const nodes = this._nodes;
     for (let n = cursor; n && n !== end; n = d(n).nextSibling) {
@@ -470,9 +525,9 @@ class Morph {
     if (replace) {
       cursor = null;
     }
-    // kept[i]: old[i] is kept by keepUnmatched; created for the first kept node only.
-    let kept = null;
-    if (this._keepUnmatched) {
+    // kept[i]: old[i] is kept by keepMissing; created for the first kept node only.
+    let kept: boolean[] | null = null;
+    if (this._keepMissing) {
       for (let i = 0; i < old.length; i++) {
         if (!nodes.get(old[i])?._claims && keepsNode(old[i], this)) {
           (kept ??= [])[i] = true;
@@ -483,12 +538,12 @@ class Morph {
     // run of current positions; only the others move. This makes moves minimal: removing the first
     // item moves nothing, moving one item moves one node, a reversal moves n-1.
     // matches[j] is list[j]'s claimed match, stay[j] whether it keeps its place.
-    let matches = null;
-    let stay = null;
+    let matches: (Node | undefined)[] | null = null;
+    let stay: boolean[] | null = null;
     if (!replace && this._matchCount) {
-      let position = null;
-      const seq = [];
-      const at = [];
+      let position: Map<Node, number> | null = null;
+      const seq: number[] = [];
+      const at: number[] = [];
       let sorted = true;
       matches = new Array(list.length);
       for (let j = 0; j < list.length; j++) {
@@ -517,7 +572,7 @@ class Morph {
     let scan = 0;
     for (let j = 0; j < list.length; j++) {
       const t = list[j];
-      let match = matches ? matches[j] : nodes.get(t)?._match;
+      let match: Node | null | undefined = matches ? matches[j] : nodes.get(t)?._match;
       while (cursor && cursor !== end && nodes.get(cursor)?._keep) {
         cursor = d(cursor).nextSibling;
       }
@@ -543,7 +598,7 @@ class Morph {
         parent,
         t,
         match,
-        match && stay?.[j] && match === matches[j] ? match : cursor,
+        match && stay?.[j] && match === matches![j] ? match : cursor,
         replace,
         token,
       );
@@ -572,7 +627,7 @@ class Morph {
   }
 
   // Deferred removals, then select selections.
-  _finish() {
+  _finish(): void {
     const nodes = this._nodes;
     for (const n of this._forced || []) {
       if (d(n).parentNode) {
@@ -587,9 +642,9 @@ class Morph {
     for (const [n, index, values] of this._selections || []) {
       const v = d(n);
       if (v.multiple) {
-        for (let i = 0; i < values.length; i++) {
+        for (let i = 0; i < values!.length; i++) {
           if (v.options[i]) {
-            v.options[i].selected = values[i];
+            v.options[i].selected = values![i];
           }
         }
       } else if (v.selectedIndex !== index) {
@@ -599,19 +654,27 @@ class Morph {
   }
 }
 
-function run(current, input, options, mode, doc, consumeInput) {
+function run(
+  current: Node,
+  input: MorphInput | null,
+  options: MorphOptions | null,
+  mode: 0 | 1,
+  doc: Document,
+  consumeInput: boolean,
+): Node {
   const o = options || NONE;
   const inside = !mode;
-  const view = d(input);
+  // A string input reads as a node without nodeType.
+  const view = d(input as Node | null);
   const type = view?.nodeType;
-  let targets;
-  let carrier;
+  let targets: Node[];
+  let carrier: Node | null | undefined;
   let owned = !!consumeInput;
   if (typeof input === 'string') {
     carrier = parseHTML(doc, input);
     owned = true;
   } else if (type === 11) {
-    carrier = input;
+    carrier = input as DocumentFragment;
   }
   if (carrier) {
     targets = [...d(carrier).childNodes];
@@ -619,41 +682,49 @@ function run(current, input, options, mode, doc, consumeInput) {
     if (mode) {
       let first = 0;
       let last = targets.length;
-      while (first < last && targets[first].nodeType === 3 && !targets[first].data.trim()) first++;
-      while (last > first && targets[last - 1].nodeType === 3 && !targets[last - 1].data.trim())
-        last--;
+      const blank = (n: Node) => n.nodeType === 3 && !(n as Text).data.trim();
+      while (first < last && blank(targets[first])) first++;
+      while (last > first && blank(targets[last - 1])) last--;
       if (first || last !== targets.length) {
         targets = targets.slice(first, last);
         carrier = null;
       }
     }
   } else if (type === 9) {
-    targets = view.documentElement ? [view.documentElement] : [];
+    const root = (view as unknown as Document).documentElement;
+    targets = root ? [root] : [];
   } else {
-    targets = type ? [input] : Array.isArray(input) ? input : Array.from(input || []);
+    targets = type
+      ? [input as Node]
+      : Array.isArray(input)
+        ? input
+        : Array.from((input as Iterable<Node> | null) || []);
   }
   if (mode === 1 && targets.length !== 1) {
     throw TypeError('morph() expects one root node; pass contentOnly: true to morph children');
   }
-  const direct = mode === 1 && type && type !== 9 && type !== 11 && compatible(current, input);
+  const direct =
+    mode === 1 && type && type !== 9 && type !== 11 && compatible(current, input as Node);
   if (!carrier && !direct) {
     const parent = d(targets[0])?.parentNode;
-    const siblings = parent?.nodeType === 11 && parent.childNodes;
+    const siblings = parent?.nodeType === 11 ? parent.childNodes : null;
     let i = siblings?.length === targets.length ? targets.length : -1;
-    while (i > 0 && siblings[i - 1] === targets[i - 1]) i--;
+    while (i > 0 && siblings![i - 1] === targets[i - 1]) i--;
     if (i === 0) {
       carrier = parent;
     } else {
       const transfer = owned;
-      carrier = doc.createDocumentFragment();
+      const fragment = doc.createDocumentFragment();
       owned = true;
       for (const n of targets) {
-        carrier.append(transfer ? n : cloneInput(n));
+        fragment.append(transfer ? n : cloneInput(n));
       }
-      targets = [...carrier.childNodes];
+      carrier = fragment;
+      targets = [...fragment.childNodes];
     }
   }
-  const target = direct ? input : inside ? carrier : targets[0];
+  // With contentOnly, carrier is always set; otherwise there is exactly one target.
+  const target = (direct ? input : inside ? carrier : targets[0]) as Node;
   const m = new Morph(current, options, o, owned);
   const nodes = m._nodes;
   const get = m._key;
@@ -674,7 +745,7 @@ function run(current, input, options, mode, doc, consumeInput) {
       return current;
     }
   }
-  const incoming = inside ? target : target || carrier;
+  const incoming = (inside ? target : target || carrier) as Node;
   // Without any key in the current tree (one native query) there is nothing to index. Template
   // contents are invisible to selectors, so a template sends the tree through the index.
   const ids = !!m._probe;
@@ -704,7 +775,7 @@ function run(current, input, options, mode, doc, consumeInput) {
   }
   // With the default key and no id anywhere, nothing is keyed: skip per-node key reads.
   m._unkeyed =
-    ids && !oldKeys.size && !m._keyed(current) && !d(incoming).querySelector?.(m._keySelector);
+    ids && !oldKeys.size && !m._keyed(current) && !d(incoming).querySelector?.(m._keySelector!);
   if (inside || (mode === 1 && compatible(current, target))) {
     m._patch(current, target, !!inside);
     m._finish();
@@ -723,18 +794,18 @@ function run(current, input, options, mode, doc, consumeInput) {
   if (matched) {
     claim(matched, current, m);
   }
-  m._reconcile(parent, carrier, current, end, false);
+  m._reconcile(parent, carrier!, current, end, false);
   m._finish();
   const result = before ? d(before).nextSibling : d(parent).firstChild;
-  if (result === end || d(result).nextSibling !== end) {
+  if (result === end || d(result!).nextSibling !== end) {
     throw TypeError(ONE_ROOT);
   }
-  return result;
+  return result!;
 }
 
 // Clones caller-owned input. cloneNode() copies values, checkedness and indeterminate state, but not
 // select selections, here or inside templates: copy those.
-function cloneInput(node, clone = d(node).cloneNode(true)) {
+function cloneInput(node: Node, clone: Node = d(node).cloneNode(true)): Node {
   const a = d(node);
   const b = d(clone);
   if (a.namespaceURI === html && a.localName === 'template') {
@@ -751,26 +822,31 @@ function cloneInput(node, clone = d(node).cloneNode(true)) {
   for (
     let s = a.firstElementChild, t = b.firstElementChild;
     s;
-    s = d(s).nextElementSibling, t = d(t).nextElementSibling
+    s = d(s).nextElementSibling, t = d(t!).nextElementSibling
   ) {
-    cloneInput(s, t);
+    cloneInput(s, t!);
   }
   return clone;
 }
 
 // Returns what refocuses the focused element, with its text selection, if the morph detached it (moved
 // without moveBefore()) or replaced it (found again by id); null when nothing inside current has focus.
-function captureFocus(doc, current) {
+function captureFocus(doc: Document, current: Node): (() => void) | null {
   const document = d(doc);
   const active = document.activeElement;
   const id = d(active)?.id;
   if (!active || active === document.body || !d(current).contains?.(active)) {
     return null;
   }
-  let selection;
+  let selection: [number, number, 'forward' | 'backward' | 'none' | undefined] | undefined;
   try {
     if (d(active).selectionStart != null) {
-      selection = [d(active).selectionStart, d(active).selectionEnd, d(active).selectionDirection];
+      const view = d(active);
+      selection = [
+        view.selectionStart,
+        view.selectionEnd,
+        view.selectionDirection,
+      ] as typeof selection;
     }
   } catch {}
   return () => {
@@ -795,10 +871,11 @@ function captureFocus(doc, current) {
  * Morphs current toward incoming and returns the root: current, or its replacement when the root tag
  * changes. With contentOnly, morphs current's content and returns current.
  */
-export function morph(current, input, options) {
+export function morph(current: Node, input: MorphInput | null, options?: MorphOptions): Node {
   let view = d(current);
-  if (view.nodeType === 9 && view.documentElement) {
-    current = view.documentElement;
+  const documentElement = view.nodeType === 9 && (current as Document).documentElement;
+  if (documentElement) {
+    current = documentElement;
     view = d(current);
   }
   const doc = view.ownerDocument || current;

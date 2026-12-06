@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import { JSDOM } from 'jsdom';
-import { morph } from '../src/morphin.mjs';
-import { keepsNode, rule } from '../src/policy.mjs';
+import { morph } from '../src/morphin.ts';
+import { keepsNode, rule } from '../src/policy.ts';
 
 describe('preservation rules', () => {
   const windows = [];
@@ -337,7 +337,7 @@ describe('policy helpers', () => {
   const state = (options) => ({
     _nodes: new Map(),
     _beforeUpdate: options.beforeUpdate,
-    _keepUnmatched: options.keepMissing,
+    _keepMissing: options.keepMissing,
   });
 
   it('allows updates without hooks', () => {
