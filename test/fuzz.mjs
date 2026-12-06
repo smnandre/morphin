@@ -297,5 +297,6 @@ export function fuzz(env,first,last){
         checkIslands(env,seed,mode,['string','fragment','nodes'][seed%3]);
         checkFocus(env,seed,mode,['string','fragment','nodes'][seed%3]);
     }
-    return (last-first+1)*16;
+    // Two modes: four target configurations plus five policy/control scenarios per seed.
+    return (last-first+1)*18;
 }
