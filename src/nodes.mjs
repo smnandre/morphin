@@ -1,7 +1,6 @@
 import { dom } from './dom.mjs';
 
 export const html = 'http://www.w3.org/1999/xhtml';
-export const defaultMorphInclude = '[data-morphin="true"]';
 // The default key: a non-empty id. Reading .id is about a third cheaper than getAttribute('id').
 export const key = (node) => {
   node = dom(node);

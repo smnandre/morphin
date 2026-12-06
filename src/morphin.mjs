@@ -2,8 +2,6 @@ import { dom } from './dom.mjs';
 import { html, key, content, compatibleNodes as compatible } from './nodes.mjs';
 import { record, claim } from './registry.mjs';
 import { discard, keepsNode, rule } from './policy.mjs';
-import { matchIslands } from './matching.mjs';
-import { islands } from './islands.mjs';
 
 const d = dom;
 // Shared stand-in for absent options: allocated once, never written.
@@ -13,7 +11,6 @@ const PROBE = 'template,[data-morphin="false"]';
 const OPTIONS = [
   'key',
   'skip',
-  'islands',
   'skipContent',
   'replaceContent',
   'keepValue',
@@ -79,7 +76,7 @@ function parseHTML(doc, html) {
   return template.content;
 }
 
-// One morph. Its fields are the morph state, also read by policy.mjs, islands.mjs and registry.mjs
+// One morph. Its fields are the morph state, also read by policy.mjs and registry.mjs
 // (`_`-prefixed fields are mangled in the build). Methods live on the prototype, so a call allocates
 // state, not closures.
 class Morph {
@@ -112,9 +109,8 @@ class Morph {
     this._beforeUpdate = o.beforeUpdate;
     this._beforeRemove = o.beforeRemove;
     this._keepUnmatched = rule(o.keepMissing);
-    // Rules on current elements; skip falls back to data-morphin="false", islands to data-morphin="true".
+    // Rules on current elements; skipped regions are completely opaque.
     this._skip = skip == null ? null : rule(skip);
-    this._morphInclude = o.islands ?? undefined;
     this._skipContent = rule(inner);
     this._replace = rule(o.replaceContent);
     this._keep = o.keepValue === true ? () => true : rule(o.keepValue);
@@ -146,7 +142,7 @@ class Morph {
   _modeOf(n, view = d(n)) {
     return view?.nodeType === 1 &&
       (this._skip ? this._skip(n) : view.getAttribute('data-morphin') === 'false')
-      ? 'search'
+      ? 'skip'
       : 'morph';
   }
 
@@ -197,10 +193,7 @@ class Morph {
       if (source && this._skipContent && d(n).nodeType === 1 && this._skipContent(n)) {
         return;
       }
-      if (b === 'search') {
-        for (const c of islands(n, this._morphInclude)) {
-          walk(c, true);
-        }
+      if (b === 'skip') {
         return;
       }
       // Identity and protection rules concern elements; template contents still use content(n).
@@ -311,7 +304,7 @@ class Morph {
     return true;
   }
 
-  // Morphs a into b. root: a is the morph root (its update hook does not apply; with morphIn, it is the
+  // Morphs a into b. root: a is the morph root (its update hook does not apply; with contentOnly, it is the
   // container). fresh: a is a new node built from b.
   _patch(a, b, root = false, fresh = false, av = d(a), bv = d(b)) {
     // Text and comments are updated directly: hooks and boundaries apply to elements.
@@ -339,7 +332,7 @@ class Morph {
         !this._duplicates &&
         !av.matches?.('template') &&
         this._modeOf(a, av) === 'morph' &&
-        !av.querySelector?.('template,[data-morphin]')
+        !av.querySelector?.(PROBE)
       ) {
         this._controls(a, b, true);
         return;
@@ -349,9 +342,7 @@ class Morph {
     const attrs = av.nodeType === 1 && av.hasAttributes();
     const kind = attrs || this._skip ? this._modeOf(a, av) : 'morph';
     const plain = this._simple && !root && !fresh;
-    if (kind === 'search') {
-      const include = this._morphInclude;
-      matchIslands(islands(a, include), islands(b, include), this, (x, y) => this._patch(x, y));
+    if (kind === 'skip') {
       return;
     }
     if (!plain && !root && this._beforeUpdate && this._beforeUpdate(a, b) === false) {

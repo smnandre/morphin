@@ -1,7 +1,7 @@
 import {after,it} from 'node:test';
 import {JSDOM} from 'jsdom';
 import {morph as engine} from '../src/morphin.mjs';
-import {check,checkFocus,checkIslands,checkKeeps,checkVetoes,customKey,hooks,rebuild} from './fuzz.mjs';
+import {check,checkFocus,checkSkippedRegions,checkKeeps,checkVetoes,customKey,hooks,rebuild} from './fuzz.mjs';
 
 const morph = process.env.MORPHIN_CONSUME_INPUT === '1'
     ? (current, input, options) => engine(current, input, { ...options, consumeInput: true })
@@ -25,7 +25,7 @@ for(const mode of ['contentOnly','morph'])
     });
 for(const mode of ['contentOnly','morph'])
     it(`leaves ignored regions to the client: ${mode} (${runs} seeds)`,()=>{
-        for(let seed=1;seed<=runs;seed++)checkIslands(env,seed,mode,['string','fragment','nodes'][seed%3]);
+        for(let seed=1;seed<=runs;seed++)checkSkippedRegions(env,seed,mode,['string','fragment','nodes'][seed%3]);
     });
 for(const mode of ['contentOnly','morph'])
     it(`keeps focus and typed values: ${mode} (${runs} seeds)`,()=>{

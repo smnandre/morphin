@@ -19,3 +19,5 @@ const result: Node = morph(root, input, options);
 morph(result, null, { contentOnly: true });
 // @ts-expect-error contentOnly is boolean, not a string.
 morph(root, input, { contentOnly: 'yes' });
+// @ts-expect-error skipped regions are opaque; re-entry selectors are not part of the API.
+morph(root, input, { islands: '[data-live]' });

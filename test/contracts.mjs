@@ -12,6 +12,69 @@ const root = (document, markup) => {
 };
 
 export const contracts = [
+  ...[false, true].flatMap((contentOnly) =>
+    [false, true].map((custom) => ({
+      name: `skip preserves the entire boundary (${contentOnly ? 'content' : 'outer'}, ${custom ? 'predicate' : 'default'})`,
+      run({ document, morph }) {
+        const current = root(
+          document,
+          '<section class="client" data-morphin="false"><div data-morphin="true"><input id="kept" value="server"></div></section>',
+        );
+        const nested = current.firstChild;
+        const field = nested.firstChild;
+        field.value = 'typed';
+        let nestedUpdates = 0;
+        const children = '<div data-morphin="true"><input id="kept" value="new"></div><b>Added</b>';
+        morph(
+          current,
+          contentOnly
+            ? children
+            : `<section class="server" data-morphin="false">${children}</section>`,
+          {
+            contentOnly,
+            ...(custom ? { skip: (element) => element === current } : {}),
+            beforeUpdate: (element) => {
+              if (element !== current) nestedUpdates++;
+            },
+          },
+        );
+        check(
+          current.className === 'client' && current.childNodes.length === 1,
+          'skipped boundary changed',
+        );
+        check(
+          current.firstChild === nested && nested.firstChild === field && field.value === 'typed',
+          'skipped identity/state changed',
+        );
+        check(nestedUpdates === 0, 'hook descended into skipped content');
+      },
+    })),
+  ),
+  {
+    name: 'marked descendants of skipped nodes never match an incoming public key',
+    run({ document, morph }) {
+      for (const publicFirst of [false, true]) {
+        const current = root(
+          document,
+          '<main><section id="boundary" data-morphin="false"><i id="private" data-morphin="true">Client</i></section><aside id="public"></aside></main>',
+        );
+        const field = current.querySelector('i');
+        const section =
+          '<section id="boundary" data-morphin="false"><i id="private" data-morphin="true">Ignored</i></section>';
+        const aside = '<aside id="public"><i id="private">Public</i></aside>';
+        morph(current, `<main>${publicFirst ? aside + section : section + aside}</main>`);
+        check(
+          current.querySelector('section i') === field && field.textContent === 'Client',
+          'private key borrowed',
+        );
+        check(
+          current.querySelector('aside i') !== field &&
+            current.querySelector('aside i').textContent === 'Public',
+          'public output missing',
+        );
+      }
+    },
+  },
   {
     name: 'custom keys receive elements, including when siblings are text or comments',
     run({ document, morph }) {

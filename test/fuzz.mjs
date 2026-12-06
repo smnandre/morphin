@@ -219,9 +219,7 @@ export function checkKeeps({document,morph},seed,mode,input){
     container.remove();
 }
 
-// Islands: random data-morphin="false" regions and data-morphin="true" islands. An ignored region still in the
-// tree keeps its attributes and everything outside its islands. Islands are server-owned: a keyed
-// island can move where the incoming HTML puts it.
+// Ignored regions: all attributes and descendants remain opaque, including marked descendants.
 function decorate(document,html,rand){
     const root=document.createElement('div');root.innerHTML=html;
     for(const n of root.querySelectorAll('div,section,p,ul,li,span,b,label,fieldset')){
@@ -230,31 +228,22 @@ function decorate(document,html,rand){
     }
     return root.innerHTML;
 }
-const islandsOf=region=>[...region.querySelectorAll('[data-morphin="true"]')].filter(n=>{
-    for(let p=n.parentElement;p!==region;p=p.parentElement)if(p.getAttribute('data-morphin')==='true')return false;
-    return true;
-});
-const masked=(region,islands)=>{
-    const copy=region.cloneNode(true),all=[...region.querySelectorAll('*')],copies=[...copy.querySelectorAll('*')];
-    for(const island of islands)copies[all.indexOf(island)].remove();
-    return canonical(copy);
-};
-export function checkIslands({document,morph},seed,mode,input){
+export function checkSkippedRegions({document,morph},seed,mode,input){
     const rand=random(seed);
     const from=decorate(document,generate(rand),rand),to=rand()<0.7?edit(document,from,rand):decorate(document,generate(random(seed*7+1)),rand);
-    const label=`seed ${seed} ${mode} islands ${input}\nfrom: ${from}\nto:   ${to}`;
+    const label=`seed ${seed} ${mode} skipped regions ${input}\nfrom: ${from}\nto:   ${to}`;
     const container=stage(document);
     container.innerHTML=mode==='morph'?`<main id="root">${from}</main>`:from;
     const current=mode==='morph'?container.firstChild:container;
     const regions=[...current.querySelectorAll('[data-morphin="false"]')].filter(n=>!n.parentElement.closest('[data-morphin="false"]')||!current.contains(n.parentElement.closest('[data-morphin="false"]')));
-    const snapshots=regions.map(n=>[n,String(n.getAttributeNames().map(a=>a+'='+n.getAttribute(a))),masked(n,islandsOf(n))]);
+    const snapshots=regions.map(n=>[n,String(n.getAttributeNames().map(a=>a+'='+n.getAttribute(a))),canonical(n)]);
     const html=mode==='morph'?`<main id="root">${to}</main>`:to;
     const source=input==='string'?html:input==='fragment'?parse(document,html):[...parse(document,html).childNodes];
     apply(morph,mode,current,source,input);
     for(const [n,attributes,markup] of snapshots){
         if(!within(container,n))continue;
         equal(String(n.getAttributeNames().map(a=>a+'='+n.getAttribute(a))),attributes,label+'\nattributes of ignored '+n.outerHTML);
-        equal(masked(n,islandsOf(n)),markup,label+'\nignored region '+n.outerHTML);
+        equal(canonical(n),markup,label+'\nignored region '+n.outerHTML);
     }
     container.remove();
 }
@@ -294,7 +283,7 @@ export function fuzz(env,first,last){
         checkVetoes(env,seed,mode,['string','fragment','nodes'][seed%3]);
         checkVetoes(env,seed,mode,['string','fragment','nodes'][seed%3],true);
         checkKeeps(env,seed,mode,['string','fragment','nodes'][seed%3]);
-        checkIslands(env,seed,mode,['string','fragment','nodes'][seed%3]);
+        checkSkippedRegions(env,seed,mode,['string','fragment','nodes'][seed%3]);
         checkFocus(env,seed,mode,['string','fragment','nodes'][seed%3]);
     }
     // Two modes: four target configurations plus five policy/control scenarios per seed.

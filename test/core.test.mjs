@@ -280,21 +280,21 @@ describe('morph API', () => {
     it('retains identities, skipped regions and content replacement in the built bundle', async () => {
       const api = await import('../dist/morphin.js');
       const document = documentWith(
-        '<main><section><input id="field" value="old"></section><aside></aside><div data-morphin="false"><p>Client</p><b id="island" data-morphin="true">Old</b></div></main>',
+        '<main><section><input id="field" value="old"></section><aside></aside><div data-morphin="false"><p>Client</p><b id="nested" data-morphin="true">Old</b></div></main>',
       );
       const root = document.querySelector('main');
       const field = root.querySelector('input');
       const privateNode = root.querySelector('p');
       api.morph(
         root,
-        '<section></section><aside><input id="field" value="new"></aside><div data-morphin="false"><p>Server</p><b id="island" data-morphin="true">New</b></div>',
+        '<section></section><aside><input id="field" value="new"></aside><div data-morphin="false"><p>Server</p><b id="nested" data-morphin="true">New</b></div>',
         { contentOnly: true },
       );
       assert.equal(root.querySelector('aside input'), field);
       assert.equal(field.value, 'new');
       assert.equal(root.querySelector('p'), privateNode);
       assert.equal(privateNode.textContent, 'Client');
-      assert.equal(root.querySelector('#island').textContent, 'New');
+      assert.equal(root.querySelector('#nested').textContent, 'Old');
 
       api.morph(root, '<input id="field" value="final">', {
         contentOnly: true,
@@ -306,25 +306,25 @@ describe('morph API', () => {
   });
 
   describe('control-aware matching shortcuts', () => {
-    it('retains keyed skipped regions beside controls and updates their islands', () => {
+    it('retains keyed skipped regions and all descendants beside controls', () => {
       const document = documentWith(
-        '<main><input><section id="owned" data-morphin="false"><p>Client</p><b id="island" data-morphin="true">Old</b></section></main>',
+        '<main><input><section id="owned" data-morphin="false"><p>Client</p><b id="nested" data-morphin="true">Old</b></section></main>',
       );
       const current = document.querySelector('main');
       const owned = current.querySelector('#owned');
       const privateNode = owned.querySelector('p');
-      const island = owned.querySelector('#island');
+      const nested = owned.querySelector('#nested');
 
       morph(
         current,
-        '<main><input><section id="owned" data-morphin="false"><p>Server</p><b id="island" data-morphin="true">New</b></section></main>',
+        '<main><input><section id="owned" data-morphin="false"><p>Server</p><b id="nested" data-morphin="true">New</b></section></main>',
       );
 
       assert.equal(current.querySelector('#owned'), owned);
       assert.equal(owned.querySelector('p'), privateNode);
       assert.equal(privateNode.textContent, 'Client');
-      assert.equal(owned.querySelector('#island'), island);
-      assert.equal(island.textContent, 'New');
+      assert.equal(owned.querySelector('#nested'), nested);
+      assert.equal(nested.textContent, 'Old');
     });
 
     it('synchronizes dirty live controls even when their markup is equal', () => {
@@ -480,29 +480,29 @@ describe('morph API', () => {
       assert.equal(seen.includes(current.querySelector('#same')), false);
     });
 
-    it('keeps keys inside skipped regions private while updating islands', () => {
+    it('keeps keys and all content inside skipped regions private', () => {
       const document = documentWith(
-        '<main><input><section data-morphin="false"><b id="private">Client</b><i data-morphin="true" id="island">Old</i></section><aside></aside></main>',
+        '<main><input><section data-morphin="false"><b id="private">Client</b><i data-morphin="true" id="nested">Old</i></section><aside></aside></main>',
       );
       const current = document.querySelector('main');
       const privateNode = current.querySelector('#private');
-      const island = current.querySelector('#island');
+      const nested = current.querySelector('#nested');
 
       morph(
         current,
-        '<main><input><section data-morphin="false"><b id="private">Server</b><i data-morphin="true" id="island">New</i></section><aside><b id="private">Public</b></aside></main>',
+        '<main><input><section data-morphin="false"><b id="private">Server</b><i data-morphin="true" id="nested">New</i></section><aside><b id="private">Public</b></aside></main>',
       );
 
       assert.equal(current.querySelector('section #private'), privateNode);
       assert.equal(privateNode.textContent, 'Client');
       assert.notEqual(current.querySelector('aside #private'), privateNode);
-      assert.equal(current.querySelector('#island'), island);
-      assert.equal(island.textContent, 'New');
+      assert.equal(current.querySelector('#nested'), nested);
+      assert.equal(nested.textContent, 'Old');
     });
   });
 
-  describe('skipped regions and islands', () => {
-    it('skips a data-morphin="false" region but morphs its data-morphin="true" island', () => {
+  describe('skipped regions and descendants', () => {
+    it('preserves a data-morphin="false" region including marked descendants', () => {
       const document = documentWith(
         '<div id="owner" data-morphin="false"><p>Client-owned</p><b id="live" data-morphin="true">Old</b></div>',
       );
@@ -518,10 +518,10 @@ describe('morph API', () => {
       assert.equal(owner.querySelector('p'), clientContent);
       assert.equal(clientContent.textContent, 'Client-owned');
       assert.equal(owner.querySelector('#live'), live);
-      assert.equal(live.textContent, 'New');
+      assert.equal(live.textContent, 'Old');
     });
 
-    it('supports custom skip and islands rules', () => {
+    it('supports default and custom opaque skip rules', () => {
       const document = documentWith(
         '<div id="owner" data-morphin="false"><p>Client</p><b id="live" data-morphin="true">Old</b></div>',
       );
@@ -535,7 +535,7 @@ describe('morph API', () => {
 
       assert.equal(owner.querySelector('p'), clientContent);
       assert.equal(clientContent.textContent, 'Client');
-      assert.equal(owner.querySelector('#live').textContent, 'New');
+      assert.equal(owner.querySelector('#live').textContent, 'Old');
 
       const custom = document.createElement('div');
       custom.innerHTML =
@@ -544,12 +544,11 @@ describe('morph API', () => {
       const client = section.querySelector('i');
       morph(section, '<section data-owned><i>Server</i><b id="counter" data-live>1</b></section>', {
         skip: (node) => !!node.matches?.('[data-owned]'),
-        islands: '[data-live]',
       });
 
       assert.equal(section.querySelector('i'), client);
       assert.equal(client.textContent, 'Client');
-      assert.equal(section.querySelector('#counter').textContent, '1');
+      assert.equal(section.querySelector('#counter').textContent, '0');
     });
 
     it('lets a custom skip rule override the default data-morphin="false" marker', () => {
@@ -699,15 +698,15 @@ describe('morph API', () => {
 
     it('synchronizes nested template controls while preserving dirty private controls in equal boundaries', () => {
       const markup =
-        '<main><template><template><input value="template"></template></template><section data-morphin="false"><input value="private"><div data-morphin="true"><input value="island"></div></section></main>';
+        '<main><template><template><input value="template"></template></template><section data-morphin="false"><input value="private"><div data-morphin="true"><input value="nested"></div></section></main>';
       const document = documentWith(markup);
       const current = document.querySelector('main');
       const template = current.querySelector('template');
       const nested = template.content.querySelector('template');
       const field = nested.content.querySelector('input');
       const privateField = current.querySelector('section > input');
-      const islandField = current.querySelector('[data-morphin="true"] input');
-      field.value = privateField.value = islandField.value = 'typed';
+      const nestedField = current.querySelector('[data-morphin="true"] input');
+      field.value = privateField.value = nestedField.value = 'typed';
 
       morph(current, markup);
 
@@ -716,8 +715,8 @@ describe('morph API', () => {
       assert.equal(field.value, 'template');
       assert.equal(current.querySelector('section > input'), privateField);
       assert.equal(privateField.value, 'typed');
-      assert.equal(current.querySelector('[data-morphin="true"] input'), islandField);
-      assert.equal(islandField.value, 'island');
+      assert.equal(current.querySelector('[data-morphin="true"] input'), nestedField);
+      assert.equal(nestedField.value, 'typed');
     });
 
     it('honors value preservation on dirty controls within equal subtrees', () => {
@@ -981,17 +980,17 @@ describe('DOM regression cases', () => {
     assert.equal(htmlLink.isConnected, false);
   });
 
-  it('discovers incoming islands through arrays and live node lists', () => {
+  it('preserves ignored content with arrays and live node lists', () => {
     for (const array of [false, true]) {
       const document = setup(
-        '<main data-morphin="false"><b id="island" data-morphin="true">Old</b><i>Client</i></main>',
+        '<main data-morphin="false"><b id="nested" data-morphin="true">Old</b><i>Client</i></main>',
       );
       const root = document.querySelector('main'),
-        island = root.firstChild;
-      const target = fragment(document, '<b id="island" data-morphin="true">New</b><i>Server</i>');
+        nested = root.firstChild;
+      const target = fragment(document, '<b id="nested" data-morphin="true">New</b><i>Server</i>');
       morph(root, array ? [...target.childNodes] : target.childNodes, { contentOnly: true });
-      assert.equal(root.firstChild, island);
-      assert.equal(island.textContent, 'New');
+      assert.equal(root.firstChild, nested);
+      assert.equal(nested.textContent, 'Old');
       assert.equal(root.lastChild.textContent, 'Client');
     }
   });
@@ -1094,7 +1093,7 @@ describe('integration recipes', () => {
     assert.equal(a.textContent, 'A2');
   });
 
-  it('runs the islands recipe', () => {
+  it('preserves the entire third-party widget boundary', () => {
     const markup =
       '<section data-morphin="false"><div class="third-party-widget">Keep this DOM as-is</div><div data-morphin="true" id="live-counter">Old</div></section>';
     const document = page(markup);
@@ -1108,10 +1107,7 @@ describe('integration recipes', () => {
         .replace('Keep this DOM as-is', 'Server'),
     );
     assert.equal(widget.textContent, 'Client state');
-    assert.equal(
-      document.querySelector('#live-counter').textContent,
-      'Updated server-rendered content',
-    );
+    assert.equal(document.querySelector('#live-counter').textContent, 'Old');
   });
 
   it('runs the forms recipe', () => {

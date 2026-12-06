@@ -23,8 +23,7 @@ DOM input is cloned with its live form state by default. `consumeInput: true` pe
 | `key` | `'id'` | Attribute name or `(element) => string \| number \| symbol \| null \| undefined`. Empty values are unkeyed. |
 | `keepFocus` | `true` | Restore focused element/selection by ID when possible. |
 | `keepValue` | unset | Boolean or predicate preserving selected fields’ live value/checkedness/selection. |
-| `skip` | `[data-morphin="false"]` | Selector or predicate; preserve element/attributes/content except its explicit islands. |
-| `islands` | `[data-morphin="true"]` | Selector marking updates inside skipped regions. |
+| `skip` | `[data-morphin="false"]` | Selector or predicate; preserve the element, its attributes and its entire content. |
 | `skipContent` | unset | Selector or predicate; update attributes, preserve content. |
 | `replaceContent` | unset | Selector or predicate; rebuild content instead of diffing. |
 | `keepMissing` | unset | Selector or predicate; retain absent current elements and exclude them from unkeyed matching. |

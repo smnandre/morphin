@@ -15,7 +15,7 @@ describe('preservation rules', () => {
     for (const window of windows.splice(0)) window.close();
   });
 
-  it('does not borrow island matches from outside a skipped container', () => {
+  it('keeps skipped content opaque without borrowing keys outside its container', () => {
     const document = documentWith(
       '<aside><p id="outside">Outside</p></aside><main data-morphin="false"><p data-morphin="true">Old</p></main>',
     );
@@ -28,26 +28,26 @@ describe('preservation rules', () => {
     assert.equal(outside.parentNode, document.querySelector('aside'));
     assert.equal(outside.textContent, 'Outside');
     assert.equal(root.firstChild, original);
-    assert.equal(original.textContent, 'Updated');
+    assert.equal(original.textContent, 'Old');
   });
 
-  it('preserves anonymous skipped regions while updating their islands', () => {
+  it('preserves anonymous skipped regions and all descendants', () => {
     for (const marker of ['data-morphin="false"']) {
       const document = documentWith(
         `<main><section ${marker}><p>Keep</p><b data-morphin="true">Old</b></section><p>Old</p></main>`,
       );
       const root = document.querySelector('main'),
         kept = root.querySelector('p'),
-        island = root.querySelector('b');
+        nested = root.querySelector('b');
       morph(
         root,
         `<section ${marker}><p>Changed</p><b data-morphin="true">New</b></section><p>New</p>`,
         { contentOnly: true },
       );
       assert.equal(kept.textContent, 'Keep');
-      assert.equal(island.textContent, 'New');
+      assert.equal(nested.textContent, 'Old');
       assert.equal(root.lastChild.textContent, 'New');
-      assert.equal(root.querySelector('b'), island);
+      assert.equal(root.querySelector('b'), nested);
     }
   });
 
@@ -89,7 +89,7 @@ describe('preservation rules', () => {
       { contentOnly: true },
     );
     assert.equal(root.querySelector('p').textContent, 'First');
-    assert.equal(root.querySelector('b').textContent, 'Second');
+    assert.equal(root.querySelector('b').textContent, 'First');
   });
 
   it('honors skipped regions introduced synchronously by custom elements', () => {
@@ -115,7 +115,7 @@ describe('preservation rules', () => {
       );
       assert.equal(section.hasAttribute(marker), true);
       assert.equal(section.querySelector('p').textContent, 'Keep');
-      assert.equal(section.querySelector('b').textContent, 'New');
+      assert.equal(section.querySelector('b').textContent, 'Old');
     }
   });
 
@@ -161,7 +161,7 @@ describe('preservation rules', () => {
     }
   });
 
-  it('indexes identities inside explicitly enabled regions for cross-parent moves', () => {
+  it('indexes identities inside ordinary marked regions for cross-parent moves', () => {
     const document = documentWith(
       '<main><section data-morphin="true"><input id="field" value="old"></section><aside></aside></main>',
     );
@@ -721,8 +721,8 @@ describe('update vetoes', () => {
       '<section data-morphin="false"><article data-morphin="true"><i>Old</i></article></section>',
     );
     const section = current.firstChild,
-      island = current.querySelector('article'),
-      text = island.firstChild.firstChild,
+      nested = current.querySelector('article'),
+      text = nested.firstChild.firstChild,
       calls = [];
     morph(current, current, {
       skip: (node) => {
@@ -731,9 +731,9 @@ describe('update vetoes', () => {
       },
     });
     assert.ok(calls.includes(section));
-    assert.equal(current.querySelector('article'), island);
-    assert.equal(island.firstChild.firstChild, text);
-    assert.equal(island.textContent, 'Old');
+    assert.equal(current.querySelector('article'), nested);
+    assert.equal(nested.firstChild.firstChild, text);
+    assert.equal(nested.textContent, 'Old');
   });
 });
 

@@ -17,11 +17,9 @@ export interface MorphOptions {
   contentOnly?: boolean;
   /** Identity of an element: an attribute name (indexed with native queries) or a function. An empty value is no key. Defaults to 'id'. */
   key?: string | ((element: Element) => MorphKey | null | undefined);
-  /** Elements left as they are, attributes and content, except the islands inside them. Their keyed nodes are not matched elsewhere. Defaults to '[data-morphin="false"]'. */
+  /** Elements left entirely as they are, attributes and content. Their descendants are never matched elsewhere. Defaults to '[data-morphin="false"]'. */
   skip?: MorphRule;
-  /** Inside a skipped element, elements updated anyway, paired by key, then by order. Defaults to '[data-morphin="true"]'. */
-  islands?: string;
-  /** Elements whose attributes are updated but whose content is left as it is (islands included). Their keyed nodes are not matched elsewhere. */
+  /** Elements whose attributes are updated but whose content is left as it is. Their descendants are never matched elsewhere. */
   skipContent?: MorphRule;
   /** Elements whose content is rebuilt from the incoming content instead of compared. */
   replaceContent?: MorphRule;

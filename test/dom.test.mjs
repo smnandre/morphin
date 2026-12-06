@@ -271,7 +271,7 @@ describe('DOM safety', () => {
     assert.equal(root.innerHTML, '<strong>New</strong>');
   });
 
-  it('an islands selector keeps islands under a private region out of reach', () => {
+  it('skip preserves all nested private regions and marked descendants', () => {
     const document = documentWith(
       '<main data-morphin="false"><section data-private><b id="secret" data-morphin="true">Secret</b></section><b id="public" data-morphin="true">Old</b></main>',
     );
@@ -281,12 +281,12 @@ describe('DOM safety', () => {
       root,
       '<main data-morphin="false"><section data-private><b id="secret" data-morphin="true">Changed</b></section><b id="public" data-morphin="true">New</b></main>',
       {
-        islands: '[data-morphin="true"]:not([data-private] *)',
+        skip: '[data-morphin="false"]',
       },
     );
     assert.equal(root.querySelector('#secret'), secret);
     assert.equal(secret.textContent, 'Secret');
-    assert.equal(root.querySelector('#public').textContent, 'New');
+    assert.equal(root.querySelector('#public').textContent, 'Old');
   });
 
   const regions = [

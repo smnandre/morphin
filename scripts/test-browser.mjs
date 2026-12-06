@@ -269,7 +269,7 @@ async function check(type) {
         check(
           section.hasAttribute(boundaryName) &&
             section.querySelector('p').textContent === 'Keep' &&
-            section.querySelector('b').textContent === 'New',
+            section.querySelector('b').textContent === 'Old',
           'custom element boundary ' + boundaryName,
         );
         checks++;
