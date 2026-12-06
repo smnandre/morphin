@@ -140,7 +140,6 @@ Importing the module needs no browser globals. Calling `morph()` needs a DOM imp
 ## Documentation
 
 - [API reference](docs/API.md): every option, input type, hook and form rule
-- [Contributing](CONTRIBUTING.md): build, tests and checks
 
 ## License
 
