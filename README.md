@@ -88,17 +88,13 @@ Read `document.activeElement` before calling `morph()`, as in the example: a fie
 
 ## Leave parts of the page alone
 
-Some DOM belongs to the browser side: a third-party widget, an editor, elements added by a script. Mark it in the HTML:
+Some DOM belongs to the browser side: a third-party widget, an editor, elements added by a script. Mark it with `data-morphin="false"`:
 
 ```html
-<section data-morphin="false">
-  <div class="map-widget">Not touched by Morphin</div>
-  <p data-morphin="true" id="counter">Updated by Morphin</p>
-</section>
+<div class="map-widget" data-morphin="false">Not touched by Morphin</div>
 ```
 
-- `data-morphin="false"`: the element, its attributes and its content stay as they are.
-- `data-morphin="true"`: inside such an element, this part is updated anyway.
+The element, its attributes and all its content stay as they are.
 
 Options do the same from JavaScript. Each accepts a CSS selector or a function that receives an element:
 
