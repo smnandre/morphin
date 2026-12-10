@@ -14,7 +14,9 @@ pnpm verify
 pnpm size
 ```
 
-`pnpm test` runs the Node.js suites with jsdom. Install Chromium, Firefox and WebKit with `pnpm exec playwright install`, then run `pnpm test:browser` against the built engine. CI also runs that suite with `MORPHIN_DISABLE_MOVE_BEFORE=1` to exercise the DOM move fallback. Use `pnpm test:demos` to check the interactive workflows in Chromium.
+`pnpm test` runs the Node.js suites with jsdom.
+
+For local browser tests, install Chromium, Firefox and WebKit with `pnpm exec playwright install` and run `pnpm test:browser` against the built engine. Set `MORPHIN_DISABLE_MOVE_BEFORE=1` to exercise the DOM move fallback. Use `pnpm test:demos` to check the interactive workflows in Chromium.
 
 ## Coverage map
 
