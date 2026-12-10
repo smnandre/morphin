@@ -12,6 +12,81 @@ const root = (document, markup) => {
 };
 
 export const scenarios = [
+  {
+    name: 'reentrant string morphs do not share an in-use parser',
+    run({ document, morph }) {
+      const current = document.createElement('main');
+      const nested = document.createElement('aside');
+      document.body.append(current, nested);
+      const win = document.defaultView;
+      const name = 'morphin-parser-lease';
+      if (!win.customElements.get(name)) {
+        win.customElements.define(
+          name,
+          class extends win.HTMLElement {
+            connectedCallback() {
+              morph(nested, '<aside>Nested response</aside>');
+            }
+          },
+        );
+      }
+      morph(
+        current,
+        '<main><morphin-parser-lease></morphin-parser-lease><b>Outer response</b></main>',
+      );
+      check(nested.textContent === 'Nested response', 'nested update did not run');
+      check(
+        current.lastElementChild?.textContent === 'Outer response',
+        'nested markup displaced outer markup',
+      );
+    },
+  },
+  {
+    name: 'attribute reactions can affect later attributes in the same pass',
+    run({ document, morph }) {
+      const win = document.defaultView;
+      const name = 'morphin-attribute-reaction';
+      if (!win.customElements.get(name)) {
+        win.customElements.define(
+          name,
+          class extends win.HTMLElement {
+            static observedAttributes = ['data-a'];
+            attributeChangedCallback(_name, before, after) {
+              if (before && before !== after) this.setAttribute('data-e', 'callback value');
+            }
+          },
+        );
+      }
+      const current = document.createElement(name);
+      for (const key of ['a', 'b', 'c', 'd', 'e']) current.setAttribute('data-' + key, 'original');
+      morph(
+        current,
+        '<morphin-attribute-reaction data-a="server" data-b="original" data-c="original" data-d="original" data-e="original"></morphin-attribute-reaction>',
+      );
+      check(current.getAttribute('data-a') === 'server', 'initial attribute was not updated');
+      check(
+        current.getAttribute('data-e') === 'original',
+        'later attribute ignored an earlier reaction',
+      );
+    },
+  },
+  {
+    name: 'equal single-control wrappers copy state and respect an opaque child',
+    run({ document, morph }) {
+      const markup =
+        '<main><label>Name <input value="server"></label><label>Widget <input data-morphin="false" value="server"></label></main>';
+      const current = root(document, markup);
+      const next = root(document, markup);
+      const [field, widget] = current.querySelectorAll('input');
+      field.value = 'old draft';
+      widget.value = 'widget draft';
+      next.querySelector('input').value = 'incoming draft';
+      morph(current, next);
+      check(field.value === 'incoming draft', 'incoming live value was lost');
+      check(widget.value === 'widget draft', 'the opaque control lost its value');
+    },
+  },
+
   ...[false, true].flatMap((contentOnly) =>
     [false, true].map((custom) => ({
       name: `skip preserves the entire boundary (${contentOnly ? 'content' : 'outer'}, ${custom ? 'predicate' : 'default'})`,

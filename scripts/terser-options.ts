@@ -1,4 +1,4 @@
-// Options of the terser pass that follows esbuild, shared by the build and the size comparison.
+// Options of the Terser pass that follows esbuild in the default Morphin build.
 import type { MinifyOptions } from 'terser';
 
 export const terserOptions: MinifyOptions = {

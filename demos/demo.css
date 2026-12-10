@@ -1,0 +1,347 @@
+:root {
+  color: #17231e;
+  background: #f5f6f2;
+  font:
+    1rem/1.5 system-ui,
+    sans-serif;
+  --paper: #fff;
+  --ink: #17231e;
+  --muted: #4a5851;
+  --line: #d3dbd4;
+  --accent: #145538;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+a {
+  color: var(--accent);
+  text-underline-offset: 0.17em;
+}
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: clamp(2rem, 3.8vw, 3.15rem);
+  letter-spacing: -0.05em;
+  line-height: 1.08;
+}
+h2 {
+  font-size: 1.45rem;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+h3 {
+  font-size: 1.1rem;
+}
+h4 {
+  font-size: 0.95rem;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid #145538;
+  outline-offset: 3px;
+}
+.skip {
+  position: absolute;
+  translate: 0 -120%;
+  background: #fff;
+  padding: 0.5rem;
+  z-index: 4;
+}
+.skip:focus {
+  translate: 0;
+}
+.masthead {
+  min-height: 4.25rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 0.7rem clamp(1rem, 4vw, 3.5rem);
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.brand {
+  font-size: 1.2rem;
+  font-weight: 750;
+  color: var(--ink);
+  text-decoration: none;
+  margin-inline-end: 0.85rem;
+}
+#demo-metrics {
+  font-variant-numeric: tabular-nums;
+}
+.shell {
+  max-width: 98rem;
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(9rem, 12rem) minmax(0, 1fr);
+  gap: clamp(1.5rem, 4vw, 3rem);
+  padding: clamp(1rem, 4vw, 3rem);
+}
+.demo-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  align-items: start;
+  font-size: 0.9rem;
+}
+.demo-nav a {
+  display: block;
+  min-height: 2.75rem;
+  padding: 0.62rem 0.7rem;
+  color: var(--muted);
+  text-decoration: none;
+  border-radius: 0.25rem;
+}
+.demo-nav a:hover {
+  text-decoration: underline;
+}
+.demo-nav a[aria-current] {
+  color: var(--ink);
+  font-weight: 700;
+  background: #e3ebe3;
+}
+.page-head {
+  margin-bottom: 1.9rem;
+}
+.page-head p {
+  margin-top: 0.65rem;
+  max-width: 53ch;
+  color: var(--muted);
+}
+.workload,
+turbo-frame,
+.scratch {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: clamp(0.85rem, 2.4vw, 1.5rem);
+  border-radius: 0.35rem;
+}
+turbo-frame {
+  display: block;
+  min-width: 0;
+  scroll-margin-top: 1rem;
+}
+.frame-stack,
+.stack {
+  display: grid;
+  gap: 1rem;
+}
+.workload {
+  display: grid;
+  gap: 0.85rem;
+}
+.frame-head,
+.toolbar,
+.pager,
+.invoice-total {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.frame-head {
+  align-items: start;
+  justify-content: space-between;
+  margin-block-end: 1rem;
+}
+.frame-head p {
+  margin-block-start: 0.25rem;
+}
+.fields {
+  max-width: 31rem;
+}
+.fields button {
+  justify-self: start;
+}
+label {
+  display: grid;
+  gap: 0.28rem;
+  font-size: 0.9rem;
+  font-weight: 610;
+}
+.field {
+  display: grid;
+  gap: 0.28rem;
+}
+input:not([type='hidden']),
+select,
+textarea {
+  min-width: 0;
+  min-height: 3rem;
+  border: 1px solid #738379;
+  border-radius: 0.25rem;
+  padding: 0.5rem 0.65rem;
+  color: var(--ink);
+  background: #fff;
+  font-size: 1rem;
+}
+button,
+.button {
+  display: inline-flex;
+  min-height: 3rem;
+  align-items: center;
+  padding: 0.48rem 0.7rem;
+  text-decoration: none;
+  border: 1px solid var(--accent);
+  border-radius: 0.25rem;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.secondary {
+  background: #fff;
+  color: var(--accent);
+}
+button:disabled {
+  opacity: 0.58;
+  cursor: default;
+}
+.button:hover,
+button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.result {
+  color: var(--muted);
+  min-height: 1.35rem;
+  font-size: 0.9rem;
+}
+.invoice-total {
+  align-items: center;
+}
+.invoice-total .result {
+  margin-inline-start: auto;
+}
+.record {
+  padding-block: 0.6rem 1.15rem;
+  display: grid;
+  gap: 0.55rem;
+  justify-items: start;
+}
+.record + .record {
+  border-top: 1px solid var(--line);
+}
+.error {
+  color: #a02130;
+}
+[aria-invalid='true'] {
+  border-color: #a02130;
+}
+.table-wrap {
+  overflow: auto;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 0.25rem;
+}
+.queue {
+  max-height: 29rem;
+  margin-block: 1rem;
+}
+table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+thead {
+  position: sticky;
+  inset-block-start: 0;
+  background: #eef2ed;
+}
+td,
+th {
+  padding: 0.62rem 0.74rem;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+tbody tr:last-child > * {
+  border-bottom: 0;
+}
+td small {
+  display: block;
+}
+small {
+  color: var(--muted);
+  font-weight: 450;
+}
+td input[type='number'] {
+  width: 5rem;
+}
+.scratch {
+  width: min(28rem, 100%);
+}
+.zone {
+  margin-block: 1.2rem;
+}
+.inventory {
+  margin: 0.55rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.6rem;
+}
+.inventory li {
+  border: 1px solid var(--line);
+  padding: 0.72rem;
+  border-radius: 0.25rem;
+}
+.inventory p {
+  margin-top: 0.55rem;
+  font-size: 0.87rem;
+}
+.status {
+  display: inline-block;
+  padding: 0.12rem 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 0.25rem;
+  font-size: 0.8rem;
+}
+.status[data-state='Ready'],
+.status[data-state='In stock'] {
+  background: #e9f4e9;
+  color: #174e34;
+}
+.status[data-state='On hold'],
+.status[data-state='Low stock'] {
+  background: #fbefdb;
+  color: #6a410a;
+}
+@media (max-width: 43rem) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+  .demo-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .inventory {
+    grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  }
+}

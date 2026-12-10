@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="438" viewBox="0 -42 760 378" role="img" aria-labelledby="title description">
+  <title id="title">Morphing a keyed tree from incoming HTML</title>
+  <desc id="description">On the left, the current tree starts with a, b, and f. The indented rows c and d are children of b. Morphin moves b ahead of a with its children, adds a class to c, removes the checked attribute from checkbox d, inserts e as a child of b, and removes the last node f.</desc>
+  <style>
+    :root { --cycle: 6.5s; }
+    .row { fill: #171714; }
+    .value { fill: #fff; }
+    .arrow, .ready, .inserted { opacity: 0; }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .node {
+        opacity: .75;
+        animation: highlight var(--cycle) steps(1, end) var(--delay, 0s) infinite;
+      }
+      .arrow {
+        animation: point-at-row var(--cycle) ease-out infinite,
+          show-arrow var(--cycle) steps(1, end) infinite;
+      }
+      .shifted { animation: shift-down var(--cycle) ease-in-out infinite; }
+      .moved { animation: move-up var(--cycle) ease-in-out infinite; }
+      .ready { animation: show-ready var(--cycle) linear infinite; }
+      .checked { animation: uncheck var(--cycle) linear infinite; }
+      .inserted { animation: insert-node var(--cycle) steps(1, end) infinite; }
+      .removed { animation: remove-node var(--cycle) ease-in-out infinite; }
+    }
+
+    /* Each incoming row gets 14% of the cycle. The same timing drives both columns. */
+    @keyframes highlight {
+      0%, 19%, 100% { opacity: .75; }
+      5% { opacity: 1; }
+    }
+    @keyframes point-at-row {
+      0%, 19% { transform: translateY(0); }
+      22%, 33% { transform: translateY(44px); }
+      36%, 47% { transform: translateY(88px); }
+      50%, 61% { transform: translateY(132px); }
+      64%, 100% { transform: translateY(176px); }
+    }
+    @keyframes show-arrow {
+      0%, 75%, 100% { opacity: 0; }
+      5% { opacity: 1; }
+    }
+    @keyframes shift-down {
+      0%, 8% { transform: translateY(0); }
+      16%, 48.5% { transform: translateY(132px); }
+      54%, 100% { transform: translateY(176px); }
+    }
+    @keyframes move-up {
+      0%, 8% { transform: translateY(0); }
+      16%, 100% { transform: translateY(-44px); }
+    }
+    @keyframes show-ready {
+      0%, 21% { opacity: 0; }
+      25%, 100% { opacity: 1; }
+    }
+    @keyframes uncheck {
+      0%, 35% { opacity: 1; }
+      38%, 100% { opacity: 0; }
+    }
+    @keyframes insert-node {
+      0% { opacity: 0; }
+      47%, 100% { opacity: 1; }
+    }
+    @keyframes remove-node {
+      0%, 47% { opacity: .75; }
+      50%, 100% { opacity: 0; }
+    }
+  </style>
+
+  <rect x="12" width="736" height="294" rx="14" fill="#f3d54e"/>
+  <path class="arrow" d="M398 59h-36m7-7-7 7 7 7" fill="none" stroke="#bc5b00" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <g fill="#c7c1ad" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15" dominant-baseline="central">
+    <g class="removed" data-node="f">
+      <rect class="row" x="80" y="217" width="250" height="36" rx="18"/>
+      <text x="98" y="235">id="<tspan class="value">f</tspan>"</text>
+    </g>
+    <g class="shifted">
+      <g class="node" style="--delay: 3.64s" data-node="a">
+        <rect class="row" x="80" y="41" width="250" height="36" rx="18"/>
+        <text x="98" y="59">id="<tspan class="value">a</tspan>"</text>
+      </g>
+    </g>
+    <g class="moved">
+      <g class="node" data-node="b">
+        <rect class="row" x="80" y="85" width="250" height="36" rx="18"/>
+        <text x="98" y="103">id="<tspan class="value">b</tspan>"</text>
+      </g>
+      <g class="node" style="--delay: .91s" data-node="c">
+        <rect class="row" x="106" y="129" width="224" height="36" rx="18"/>
+        <text x="124" y="147">id="<tspan class="value">c</tspan>"</text>
+        <text class="ready" x="194" y="147">class="<tspan class="value">ready</tspan>"</text>
+      </g>
+      <g class="node" style="--delay: 1.82s" data-node="d">
+        <rect class="row" x="106" y="173" width="224" height="36" rx="18"/>
+        <text x="124" y="191">id="<tspan class="value">d</tspan>"</text>
+        <text class="checked" x="194" y="191">checked</text>
+      </g>
+    </g>
+    <g class="inserted">
+      <g class="node" style="--delay: 2.73s" data-node="e">
+        <rect class="row" x="106" y="173" width="224" height="36" rx="18"/>
+        <text x="124" y="191">id="<tspan class="value">e</tspan>"</text>
+      </g>
+    </g>
+
+    <g class="node incoming" data-node="b">
+      <rect class="row" x="430" y="41" width="250" height="36" rx="18"/>
+      <text x="448" y="59">id="<tspan class="value">b</tspan>"</text>
+    </g>
+    <g class="node incoming" style="--delay: .91s" data-node="c">
+      <rect class="row" x="456" y="85" width="224" height="36" rx="18"/>
+      <text x="474" y="103">id="<tspan class="value">c</tspan>"</text>
+      <text x="544" y="103">class="<tspan class="value">ready</tspan>"</text>
+    </g>
+    <g class="node incoming" style="--delay: 1.82s" data-node="d">
+      <rect class="row" x="456" y="129" width="224" height="36" rx="18"/>
+      <text x="474" y="147">id="<tspan class="value">d</tspan>"</text>
+    </g>
+    <g class="node incoming" style="--delay: 2.73s" data-node="e">
+      <rect class="row" x="456" y="173" width="224" height="36" rx="18"/>
+      <text x="474" y="191">id="<tspan class="value">e</tspan>"</text>
+    </g>
+    <g class="node incoming" style="--delay: 3.64s" data-node="a">
+      <rect class="row" x="430" y="217" width="250" height="36" rx="18"/>
+      <text x="448" y="235">id="<tspan class="value">a</tspan>"</text>
+    </g>
+  </g>
+</svg>

@@ -8,7 +8,9 @@ The only runtime export is `morph`. The package also exports the `MorphOptions` 
 
 ## Root and input
 
-By default, the incoming input must produce exactly one root after surrounding whitespace is ignored. The root is updated or replaced according to node type, tag and namespace; the returned node is the resulting root. An invalid input root count throws before mutation. When a replaced root is kept by `beforeRemove` or `keepMissing`, both roots remain and `morph` throws after the DOM has changed.
+Passing a `Document` as `current` targets its `documentElement`. The return value is the resulting root element.
+
+By default, the incoming input must produce exactly one root after surrounding whitespace is ignored. The root is updated or replaced according to node type, tag and namespace; the returned node is the resulting root. An invalid input root count throws `morph() expects one root node` before mutation. When a replaced root is kept by `beforeRemove` or `keepMissing`, both roots remain and `morph` throws `morph() must produce one root node` after the DOM has changed.
 
 `contentOnly: true` keeps the root and its attributes. It accepts zero, one or several incoming children; `null` or an empty string clears unprotected children. Iterables are materialized before reconciliation, not streamed.
 

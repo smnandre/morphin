@@ -1,14 +1,22 @@
 # Morphin
 
-Morphin updates a part of the page to match new HTML and changes only what differs.
+![Morphin moves b and its children ahead of a, adds class="ready" to c, removes checked from d, inserts e as a child of b, and removes the last node f.](docs/images/morph.svg)
 
-Elements that stay keep their object identity, event listeners, focus, text selection and form state. Use it when the server renders HTML and the browser should apply it without rebuilding the DOM: live components, partial page updates, search results, form validation.
+Morphin updates an existing DOM tree from server-rendered HTML or DOM nodes. Its single `morph()` function is an ES module with TypeScript declarations and zero runtime dependencies.
 
-Morphin is one function, `morph()`. It has no dependencies and ships as an ES module with TypeScript declarations.
+Morphin is tuned for the kinds of updates Symfony UX LiveComponent performs, including autocomplete and form validation. In Chromium benchmarks, it took **25% less time than Morphdom** across the full matrix and was **about 3× as fast as Idiomorph 0.7.4** on realistic updates with prepared DOM nodes. [Benchmark results](docs/benchmarks.md#recorded-comparison)
+
+## Features
+
+- **Node identity.** Stable keys let existing nodes move between siblings or parents and retain their listeners. Compatible unkeyed siblings match in order.
+- **HTML and DOM input.** Update a whole root or just its children. Pass HTML, a DOM node, a fragment, or an iterable of nodes.
+- **Forms and focus.** Apply incoming form state, preserve selected live values, and restore focus and text selection when possible.
+- **Client-owned content.** Preserve widgets or their children, keep nodes missing from the response, or request a fresh subtree. Synchronous hooks can veto individual updates and removals.
+- **Browser support.** Targets [Baseline 2025](https://web.dev/baseline). Native `moveBefore()` preserves state such as iframe contents during moves where available. With the `insertBefore()` fallback, a moved iframe or animation can restart.
 
 ## Install
 
-Morphin is not published on npm. Install it from the private GitHub repository:
+Install from the private GitHub repository with an SSH key that has access. Development and Node.js tooling require Node.js 22.18 or later.
 
 ```sh
 pnpm add git+ssh://git@github.com/smnandre/morphin.git
@@ -18,127 +26,113 @@ pnpm add git+ssh://git@github.com/smnandre/morphin.git
 import { morph } from '@smnandre/morphin';
 ```
 
-## Update an element
+## Usage
 
-Pass the element to update and the new HTML for it:
+### `morph()`
 
-```js
-const cart = document.querySelector('#cart');
-
-morph(cart, '<aside id="cart">3 items</aside>');
+```ts
+morph(current: Node, incoming: MorphInput | null, options?: MorphOptions): Node
 ```
 
-`morph()` returns the root. It is the same element unless the new HTML uses another tag; then the old root is replaced. Keep the returned value when the tag can change:
+Pass the current root and the desired result. Keep the return value if the root can be replaced.
 
 ```js
-let panel = document.querySelector('#panel');
-panel = morph(panel, html);
+let cart = document.querySelector('#cart');
+cart = morph(cart, '<aside id="cart">3 items</aside>');
 ```
 
-The new HTML must contain exactly one root node, usually an element. Surrounding whitespace is ignored. Otherwise `morph()` throws before changing the page.
+Whole-root updates expect exactly one incoming node after surrounding whitespace is ignored. Use `contentOnly` for a response containing several siblings. When the current root is a `Document`, Morphin uses its `documentElement` as the root. Pass trusted or sanitized HTML. Morphin applies the HTML as supplied.
 
-## Update only the content
+Morphin can be imported in Node.js. Calls there require nodes from a DOM implementation such as jsdom.
 
-With `contentOnly: true`, the element and its attributes stay as they are, and only its children are updated. The HTML can contain any number of nodes:
+### Options
+
+#### `contentOnly`
+
+Defaults to `false`. Set it to `true` to update the children and keep the wrapper and its attributes. Pass `null` or an empty string to clear unprotected children.
 
 ```js
-const results = document.querySelector('#results');
-
-morph(results, '<p>One</p><p>Two</p>', { contentOnly: true });
+morph(list, '<li>One</li><li>Two</li>', { contentOnly: true });
 ```
 
-An empty string or `null` removes the children, except those kept by the options in [Leave parts of the page alone](#leave-parts-of-the-page-alone).
+#### `consumeInput`
 
-## Keep elements in lists
+Defaults to `false`, leaving caller-owned DOM input intact. Set it to `true` if Morphin may move new subtrees out of the incoming DOM. Treat the incoming tree as consumed. HTML strings already produce private incoming nodes.
 
-Morphin pairs elements by `id`. A paired element is moved and updated, never recreated, even when it changes parent.
+#### `key`
 
-Use `key` when list items carry another attribute:
+Defaults to `id`. Pass an attribute name or a function that returns a string, number, or symbol. Keys should be stable and unique within the updated tree. An empty value is unkeyed. Duplicate keys disable identity matching for those keys and trigger `onWarning`.
 
 ```js
-const list = document.querySelector('ul');
-// <li data-key="a">A</li><li data-key="b">B</li>
-
-morph(list, '<li data-key="b">B</li><li data-key="c">C</li><li data-key="a">A2</li>', {
+morph(list, '<li data-key="b">B</li><li data-key="a">A</li>', {
   contentOnly: true,
   key: 'data-key',
 });
-// "b" and "a" are the same <li> objects as before, in their new order.
 ```
 
-`key` also accepts a function that returns the key of an element.
+#### `keepFocus`
 
-When two elements share a key, that key is not used for pairing. Morphin logs a warning for duplicates in the current page, and for duplicates in the new HTML when the current part of the page has keys. Pass `onWarning` to handle warnings yourself.
+Defaults to `true`. If the update detaches the focused element, Morphin tries to restore focus and text selection to that element or its replacement with the same ID. Field values follow the incoming state unless `keepValue` applies.
 
-An empty `key` throws: pass an attribute name or a function.
+#### `keepValue`
 
-## Forms and focus
-
-Morphin keeps the focused element focused and restores its text selection.
-
-By default, form fields take their value from the new HTML. Use `keepValue` to keep what the user typed. Fields matched by it still get their new attributes, such as an error class:
+Accepts `true` for all matching controls or an element predicate. Capture the active element before the call if the predicate depends on focus.
 
 ```js
-const active = document.activeElement;
-
-morph(form, html, {
-  keepValue: (field) => field === active,
-});
+const active = form.ownerDocument.activeElement;
+form = morph(form, serverHTML, { keepValue: (field) => field === active });
 ```
 
-Read `document.activeElement` before calling `morph()`, as in the example: a field can lose focus for a moment while elements move.
+#### `skip`
 
-## Leave parts of the page alone
+Accepts a selector or predicate. Preserves an element, its attributes, and its children. The default matches `[data-morphin="false"]`. A custom rule replaces that default and is consulted on incoming nodes during key matching. Use `keepMissing` if the server omits the entire widget.
 
-Some DOM belongs to the browser side: a third-party widget, an editor, elements added by a script. Mark it with `data-morphin="false"`:
+#### `skipContent`
 
-```html
-<div class="map-widget" data-morphin="false">Not touched by Morphin</div>
-```
+Accepts a selector or predicate. Updates the element's attributes and preserves its children. Their keys stay local to the protected region.
 
-The element, its attributes and all its content stay as they are.
+#### `replaceContent`
 
-Options do the same from JavaScript. Each accepts a CSS selector or a function that receives an element of the current page. A `skip` function also receives elements of the new HTML.
+Accepts a selector or predicate. Rebuilds the children of a changed element. Equal subtrees stay in place.
 
-| Option | Effect |
-|---|---|
-| `skip` | Leave the element and its content as they are. Replaces the `data-morphin="false"` default. |
-| `skipContent` | Update the attributes, leave the content. |
-| `replaceContent` | When the element changed, rebuild its content instead of comparing it. |
-| `keepMissing` | Keep the element when the new HTML no longer contains it. |
+#### `keepMissing`
 
-```js
-morph(form, html, {
-  skipContent: '[data-editor]',
-  keepMissing: (element) => element.matches('.toast'),
-});
-```
+Accepts a selector or predicate. Keeps a current element that the incoming tree omits, such as a widget inserted by a client script. Kept nodes are excluded from unkeyed matching.
 
-Without `keepMissing`, an element that is absent from the new HTML is removed, even when `skip` matches it.
+#### `beforeUpdate`
 
-## Hooks
+Synchronous hook `(current, incoming) => false | void`. Return `false` to veto the update. Hooks run parents first when an element needs updating. Prepare incoming structural and key changes before calling `morph()`.
 
-Two hooks run during the update:
+#### `beforeRemove`
 
-- `beforeUpdate(current, incoming)`: return `false` to leave an element and its content unchanged.
-- `beforeRemove(node)`: return `false` to keep a node that would be removed. Nodes removed with their parent are not reported.
+Synchronous hook `(node) => false | void`. Return `false` to veto a direct unmatched removal. The hook can receive text and comment nodes. Explicit `replaceContent` removals and descendant removals with their ancestor follow the rules described in the [API reference](docs/api.md#hook-boundaries).
 
-Hooks are synchronous. Run asynchronous work, request ordering and component lifecycle before or after `morph()`. The [API reference](API.md) describes when each hook runs and which nodes it sees.
+#### `onWarning`
 
-## Security
+Receives duplicate-key warnings and defaults to `console.warn`. Throw from the callback if duplicates should interrupt the update.
 
-Morphin does not sanitize HTML. Pass only HTML that you trust or have sanitized.
+### TypeScript
 
-## Browser support
+The package includes the `MorphInput` and `MorphOptions` types. See the [API reference](docs/api.md).
 
-Morphin targets browsers in [Baseline 2025](https://web.dev/baseline). Where `Element.moveBefore()` exists, moved elements keep iframe, animation and custom-element state. Other browsers fall back to `insertBefore()`, which restores focus but can reset that state.
+Try the [interactive demos](docs/demos.md) with `pnpm demo`.
 
-Importing the module needs no browser globals. Calling `morph()` needs a DOM implementation, such as a browser or jsdom.
+## Testing
 
-## Documentation
+Run `pnpm test` for the unit suite. See the [test guide](docs/testing.md) for the coverage map, browser checks, and demos.
 
-- [API reference](API.md): every option, input type, hook and form rule
+## Benchmark
+
+See the workloads, timings, and reproduction commands in the [benchmark guide](docs/benchmarks.md).
+
+## Contributing
+
+[Open an issue](https://github.com/smnandre/morphin/issues) or [submit a pull request](https://github.com/smnandre/morphin/pulls) in the [Morphin repository](https://github.com/smnandre/morphin).
+
+## Credits
+
+Morphin was created by [Simon André](https://github.com/smnandre).
 
 ## License
 
-[MIT](LICENSE)
+Morphin is released under the [MIT license](LICENSE).

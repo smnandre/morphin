@@ -34,6 +34,17 @@ describe('keyed reservations', () => {
     assert.equal(root.querySelector('fieldset > div > form').textContent, 'x');
   });
 
+  it('reuses a reserved child past the shallow insertion probe', () => {
+    const document = setup('<main><section><span id="keep">Original</span></section></main>');
+    const root = document.querySelector('main')!;
+    const retained = root.querySelector('#keep');
+    const children = '<i>New</i>'.repeat(16);
+    morph(root, `<main><aside>${children}<span id="keep">Updated</span></aside></main>`);
+    assert.equal(root.querySelector('aside > #keep'), retained);
+    assert.equal(retained?.textContent, 'Updated');
+    assert.equal(root.querySelectorAll('aside > i').length, 16);
+  });
+
   it('keeps a keyed node moved out of a replaceContent parent', () => {
     const document = setup('<main><div class="rebuild"><i id="k">x</i></div></main>');
     const root = document.querySelector('main'),

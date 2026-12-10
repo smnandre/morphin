@@ -1,3 +1,7 @@
+/**
+ * @author Simon André
+ * @see https://github.com/smnandre
+ */
 type MorphKey = string | number | symbol;
 export type MorphInput = Node | string | Iterable<Node>;
 /** A CSS selector, or a predicate, evaluated on current elements (skip also on incoming elements while keys are indexed). */

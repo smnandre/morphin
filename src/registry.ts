@@ -19,9 +19,13 @@ export interface State {
   _keepMissing: ((node: Node) => boolean) | null;
 }
 
+// Operations with no matches or policy state can share the empty registry.
+export const emptyRegistry = new Map<Node, Entry>();
+
 export function record(node: Node, state: State): Entry {
   let entry = state._nodes.get(node);
   if (!entry) {
+    if (state._nodes === emptyRegistry) state._nodes = new Map();
     state._nodes.set(node, (entry = {}));
   }
   return entry;

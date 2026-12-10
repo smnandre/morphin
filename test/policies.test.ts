@@ -911,3 +911,78 @@ describe('removal vetoes', () => {
     assert.deepEqual(calls, []);
   });
 });
+
+describe('opaque regions during reconciliation', () => {
+  const windows = [];
+  function documentWith(markup = '<!doctype html><html><body></body></html>') {
+    const window = new JSDOM(markup).window;
+    windows.push(window);
+    return window.document;
+  }
+
+  afterEach(() => {
+    for (const window of windows.splice(0)) window.close();
+  });
+
+  describe('skipped regions and descendants', () => {
+    it('preserves a data-morphin="false" region including marked descendants', () => {
+      const document = documentWith(
+        '<div id="owner" data-morphin="false"><p>Client-owned</p><b id="live" data-morphin="true">Old</b></div>',
+      );
+      const owner = document.querySelector('#owner');
+      const clientContent = owner.querySelector('p');
+      const live = document.querySelector('#live');
+
+      morph(
+        owner,
+        '<div id="owner" data-morphin="false"><p>Server version</p><b id="live" data-morphin="true">New</b></div>',
+      );
+
+      assert.equal(owner.querySelector('p'), clientContent);
+      assert.equal(clientContent.textContent, 'Client-owned');
+      assert.equal(owner.querySelector('#live'), live);
+      assert.equal(live.textContent, 'Old');
+    });
+
+    it('supports default and custom opaque skip rules', () => {
+      const document = documentWith(
+        '<div id="owner" data-morphin="false"><p>Client</p><b id="live" data-morphin="true">Old</b></div>',
+      );
+      const owner = document.querySelector('#owner');
+      const clientContent = owner.querySelector('p');
+
+      morph(
+        owner,
+        '<div id="owner" data-morphin="false"><p>Server</p><b id="live" data-morphin="true">New</b></div>',
+      );
+
+      assert.equal(owner.querySelector('p'), clientContent);
+      assert.equal(clientContent.textContent, 'Client');
+      assert.equal(owner.querySelector('#live').textContent, 'Old');
+
+      const custom = document.createElement('div');
+      custom.innerHTML =
+        '<section data-owned><i>Client</i><b id="counter" data-live>0</b></section>';
+      const section = custom.firstElementChild;
+      const client = section.querySelector('i');
+      morph(section, '<section data-owned><i>Server</i><b id="counter" data-live>1</b></section>', {
+        skip: (node) => !!node.matches?.('[data-owned]'),
+      });
+
+      assert.equal(section.querySelector('i'), client);
+      assert.equal(client.textContent, 'Client');
+      assert.equal(section.querySelector('#counter').textContent, '0');
+    });
+
+    it('lets a custom skip rule override the default data-morphin="false" marker', () => {
+      const document = documentWith('<div id="owner" data-morphin="false"><span>Old</span></div>');
+      const owner = document.querySelector('#owner');
+
+      morph(owner, '<div id="owner" data-morphin="false"><span>New</span></div>', {
+        skip: (node) => node !== owner && !!node.matches?.('[data-morphin="false"]'),
+      });
+
+      assert.equal(owner.textContent, 'New');
+    });
+  });
+});

@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Morphin · Benchmark matrix</title>
+  <style>
+    * { box-sizing: border-box }
+    :root { background: #f7f6f2; color: #20201d; font: 1rem/1.5 system-ui, sans-serif }
+    body { margin: 0 }
+    main { max-width: 90rem; margin-inline: auto; padding: 2rem clamp(1rem, 3vw, 3rem) 4rem }
+    h1 { margin: 0; font-size: clamp(2rem, 5vw, 3rem); letter-spacing: -.05em }
+    h2 { margin: 0; font-size: 1.25rem }
+    p { margin: .45rem 0 }
+    section, form, details { margin-block: 1.4rem }
+    nav, .cluster { display: flex; flex-wrap: wrap; align-items: end; gap: .55rem 1rem }
+    nav { margin-block: .6rem 1rem }
+    a { color: inherit; text-underline-offset: .2em }
+    label { display: grid; gap: .2rem; font-size: .9rem }
+    input, select, button { color: inherit; font: inherit; background: #fff; border: 1px solid #95948b; border-radius: .2rem; padding: .35rem .5rem; min-width: 0 }
+    input { width: min(20rem, 100%) }
+    button:not([disabled]), summary { cursor: pointer }
+    button:disabled { color: #75756d; background: #eeede7 }
+    form details .cluster { margin-block: .6rem }
+    .scroll { overflow: auto; max-width: 100%; max-height: 72vh; border: 1px solid #d5d4cb; background: #fff }
+    .scroll:focus-visible { outline: 2px solid #222; outline-offset: 3px }
+    table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: .88rem; font-variant-numeric: tabular-nums }
+    .scenario-col { width: 31% }
+    .count-col { width: 12% }
+    #size-table { min-width: 32rem }
+    #group-table, #scenario-table { min-width: 44rem }
+    td, th { padding: .42rem .5rem; border-block-end: 1px solid #e8e7e1; text-align: right; overflow-wrap: anywhere }
+    thead { position: sticky; inset-block-start: 0; z-index: 3; background: #eeede7 }
+    thead th[scope="colgroup"] { text-align: center }
+    thead th:first-child, tbody th { text-align: left }
+    tbody th { position: sticky; inset-inline-start: 0; z-index: 1; background: #fff; font-weight: 550 }
+    tbody tr:last-child > * { border-bottom: 0 }
+    tbody small { display: block; font-size: .85em; font-weight: 400; color: #595952 }
+    .time { white-space: nowrap }
+    .ours { background: #8be395; color: #000; border-radius: .2rem; padding: .08rem .25rem }
+    .time.tied-first { color: #20201d; border-radius: .2rem; padding: .08rem .25rem }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+    .peer { color: #106038 }
+    .muted { color: #595952 }
+    .rank-bar { display: flex; overflow: hidden; min-height: .8rem; border-radius: .2rem; background: #dedfdb; margin-block: .6rem }
+    .rank-bar > span { flex-basis: 0 }
+    .first { background: #8be395 }
+    .tied-first { background: #c1eac5 }
+    .second { background: #3677c3 }
+    .third { background: #7654ad }
+    .unranked { background: #dedfdb }
+    .legend { display: flex; list-style: none; flex-wrap: wrap; gap: .25rem 1rem; margin: 0; padding: 0; font-size: .88rem }
+    .swatch { display: inline-block; width: .68rem; height: .68rem; margin-inline-end: .3rem; border: 1px solid #0002 }
+    .pagination { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-block: .7rem }
+    .error { color: #9d2929 }
+    @media (max-width: 42rem) {
+      .scenario-col { width: 24% }
+      table { font-size: .78rem }
+      th, td { padding-inline: .2rem }
+      tbody th { position: static }
+      .ours, .time.tied-first { padding-inline: .13rem }
+    }
+    @media (max-width: 27rem) {
+      main { padding-inline: .5rem }
+      table { font-size: .7rem }
+      .scenario-col { width: 20% }
+      th, td { padding-inline: .1rem }
+      td { font-family: Arial, sans-serif }
+      .ours { padding-inline: .06rem }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Morphin benchmark matrix</h1>
+  <p id="provenance"></p>
+  <nav aria-label="Reports"><a id="home" href="index.html" hidden>Overview</a><a id="method" href="method.html" hidden>Method</a><a id="size-link" href="#tailles" hidden>Bundle sizes</a><a href="#groupes">Grouped results</a><a href="#scenarios">Scenarios</a><a id="raw" href="">Raw JSON</a></nav>
+  <form id="filters">
+    <div class="cluster">
+      <label>Measurement round <select id="shots"></select></label>
+      <label>Input <select data-field="input"></select></label>
+      <label>Workload <select data-field="workload"></select></label>
+      <label>Search <input id="query" type="search" placeholder="Scenario name"></label>
+      <button type="reset">Reset</button>
+    </div>
+    <details>
+      <summary>Dimensions</summary>
+      <div class="cluster">
+        <label>Depth <select data-field="treeDepth"></select></label>
+        <label>Width <select data-field="siblings"></select></label>
+        <label>Match rate <select data-field="matchRate"></select></label>
+        <label>Placement <select data-field="placement"></select></label>
+        <label>Key <select data-field="key"></select></label>
+        <label>Attributes <select data-field="attributes"></select></label>
+      </div>
+    </details>
+  </form>
+  <section aria-labelledby="titre-places">
+    <h2 id="titre-places">Morphin ranks in the selected scenarios</h2>
+    <div id="rankings"></div>
+    <p class="muted">Ranks for the selected round use the displayed times. Pastel green indicates a tie for first place.</p>
+  </section>
+  <section id="tailles" aria-labelledby="titre-tailles" hidden>
+    <h2 id="titre-tailles">JavaScript bundle sizes</h2>
+    <p class="muted">Sizes of the distributed files. The Symfony UX build uses the LiveComponent build script when shown.</p>
+    <div class="scroll" tabindex="0" role="region" aria-labelledby="titre-tailles">
+      <table id="size-table">
+        <caption class="muted">Sizes in bytes. gzip uses <code>gzip -c</code>, as in Symfony UX CI.</caption>
+        <colgroup><col class="scenario-col"><col span="3"></colgroup>
+        <thead>
+          <tr id="size-heading"><th scope="col">Format</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="muted">A dash means the tested package contains no file for that row. jsDelivr can generate minified ESM from the published modules.</p>
+  </section>
+  <section id="groupes" aria-labelledby="titre-groupes">
+    <h2 id="titre-groupes">Grouped results</h2>
+    <div class="cluster">
+      <label>Show <select id="group-metric">
+        <option value="times">Mean times</option>
+        <option value="ratios">First places and ratios</option>
+      </select></label>
+      <label>Group by <select id="group-by">
+        <option value="workload">Workload</option><option value="input">Input</option>
+        <option value="treeDepth">Depth</option><option value="siblings">Width</option>
+        <option value="matchRate">Match rate</option><option value="placement">Placement</option>
+        <option value="key">Key</option><option value="attributes">Attributes</option>
+      </select></label>
+    </div>
+    <p id="times-explanation" class="muted">Mean ms per update across cases validated by all three engines in every runtime shown.</p>
+    <div id="ratios-explanation" class="muted" hidden>
+      <p>The Morphin column shows first or tied first among cases with comparable times for all three engines.</p>
+      <p>Each peer column shows the geometric mean of paired, unrounded times relative to Morphin over cases validated by both engines. A value of 2× means the peer took twice as long.</p>
+    </div>
+    <div class="scroll" tabindex="0" role="region" aria-labelledby="titre-groupes"><table id="group-table"></table></div>
+  </section>
+  <section id="scenarios" aria-labelledby="titre-scenarios">
+    <h2 id="titre-scenarios">Scenarios</h2>
+    <p class="muted">Median time in ms per scenario. An equals sign and pastel green mark ties at the displayed precision.</p>
+    <div class="pagination"><button type="button" id="previous">Previous</button><button type="button" id="next">Next</button><span id="page-status" aria-live="polite"></span></div>
+    <div class="scroll" tabindex="0" role="region" aria-labelledby="titre-scenarios"><table id="scenario-table"></table></div>
+  </section>
+</main>
+<script type="application/json" id="data"><!-- MATRIX_DATA --></script>
+<script>
+  const data = JSON.parse(document.getElementById('data').textContent);
+  const el = (id) => document.getElementById(id);
+  const strips = { jsdom: 'jsdom', chromium: 'Chromium', firefox: 'Firefox', webkit: 'WebKit' };
+  const names = data.libraries.map(library => library.name);
+  const labels = {
+    'edit-few': 'Few edits', 'edit-all': 'Full edit',
+    unchanged: 'Unchanged', reorder: 'Reorder', position: 'Unkeyed',
+    id: 'ID', root: 'Root', html: 'HTML', dom: 'Prepared DOM',
+    'same-level': 'Same level', bottom: 'Deepest level', spread: 'Spread',
+    several: 'Several', 'data-key': 'data-key',
+    'catalog/historic/autocomplete': 'Application · Autocomplete',
+    'catalog/historic/choice': 'Application · Choice',
+    'catalog/historic/validation': 'Application · Validation',
+    'catalog/historic/collection': 'Application · Collection',
+    'catalog/historic/dashboard': 'Application · Dashboard'
+  };
+  const number = new Intl.NumberFormat('en-US', { minimumFractionDigits: data.timingDecimals, maximumFractionDigits: data.timingDecimals, useGrouping: false });
+  const percent = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1, style: 'percent' });
+  const html = (value) => String(value).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+  if (data.bundleSizes.length) {
+    const bytes = new Intl.NumberFormat('en-US', { useGrouping: 'always' });
+    el('size-heading').insertAdjacentHTML('beforeend', data.libraries.map(library =>
+      '<th scope="col">' + html(library.name) + '<br><small>' + html(library.version) + '</small></th>').join(''));
+    el('size-table').tBodies[0].innerHTML = data.bundleSizes.map(({ label, cells }) => {
+      return '<tr><th scope="row">' + html(label) + '</th>' + cells.map(cell => {
+        if (!cell) return '<td>-</td>';
+        const gzip = cell.gzipBytes === undefined ? '' : ' · ' + bytes.format(cell.gzipBytes) + ' B gzip';
+        return '<td>' + bytes.format(cell.bytes) + ' B' + gzip + '<small>' + html(cell.file) + '</small></td>';
+      }).join('') + '</tr>';
+    }).join('');
+    el('tailles').hidden = false;
+    el('size-link').hidden = false;
+  }
+  function label(key, value) {
+    if (value === undefined) return 'Unspecified';
+    if (key === 'matchRate') return value + '%';
+    if (key === 'attributes' && value === 'none') return 'None';
+    if (key === 'placement' && value === 'none') return 'No match';
+    return labels[value] ?? (key === 'workload' && String(value).startsWith('catalog/')
+      ? 'Catalog · ' + String(value).slice(8)
+      : value);
+  }
+  const filters = [...document.querySelectorAll('select[data-field]')];
+  for (const select of filters) {
+    const key = select.dataset.field;
+    select.add(new Option('All', ''));
+    const values = [...new Set(data.scenarios.map(row => row.dimensions?.[key]).filter(value => value !== undefined))];
+    values.sort((a,b) => typeof a === 'number' && typeof b === 'number' ? a-b : String(a).localeCompare(String(b)));
+    for (const value of values) select.add(new Option(label(key,value),value));
+  }
+  for (const profile of data.profiles) el('shots').add(new Option(profile.label, profile.id));
+  el('home').hidden = !data.home;
+  el('method').hidden = !data.home;
+  el('provenance').textContent = data.scenarios.length + ' scenarios · ' + data.runtimes.map(r => strips[r.runtime] + ' ' + (r.version ?? 'unavailable')).join(' · ');
+
+  function median(samples, shots) {
+    const sorted = samples.slice(0,shots).sort((a,b) => a-b);
+    const middle = Math.floor(sorted.length/2);
+    return sorted.length % 2 === 0 ? (sorted[middle-1]+sorted[middle])/2 : sorted[middle];
+  }
+  function times(row, profile) {
+    return row.measurements[profile.id].map(runtime => runtime.map(result => {
+      if (result?.status !== 'pass' || result.samples.length < profile.shots) return null;
+      const time = median(result.samples, profile.shots);
+      return time > 0 && Number.isFinite(time) ? time : null;
+    }));
+  }
+  const shown = value => value === null ? null : Number(number.format(value));
+  function rank(values, index) {
+    values = values.map(shown);
+    const value = values[index];
+    if (value === null || values.filter(time => time === value).length !== 1) return null;
+    return values.filter(time => time !== null && time < value).length + 1;
+  }
+  function isTiedFirst(values, value) {
+    values = values.map(shown);
+    value = shown(value);
+    return value !== null && values.filter(time => time === value).length > 1 &&
+      !values.some(time => time !== null && time < value);
+  }
+  function colored(value, index, values, unavailable, title) {
+    if (value === null) return '<td class="muted" title="' + html(title ?? '') + '">' + html(unavailable) + '</td>';
+    if (isTiedFirst(values,value)) {
+      return '<td title="' + html(title ?? '') + '"><span class="time tied-first">' +
+        number.format(value) + ' <span aria-hidden="true">=</span><span class="visually-hidden">tied for first</span></span></td>';
+    }
+    const best = rank(values,index) === 1 && values.filter(item => item !== null).length > 1;
+    const cls = best ? (index === 0 ? 'ours' : 'peer') : '';
+    return '<td title="' + html(title ?? '') + '"><span class="time ' + cls + '"' + (best ? ' aria-label="' + html(number.format(value) + ' ms, fastest time') + '"' : '') + '>' + number.format(value) + '</span></td>';
+  }
+  function ranking(rows) {
+    const places = ['first','second','third'];
+    const labels = ['First','Tied for first','Second','Third','Other tie or incomplete comparison'];
+    el('rankings').innerHTML = data.runtimes.map(({ runtime }, index) => {
+      const counts = { first: 0, 'tied-first': 0, second: 0, third: 0, unranked: 0 };
+      for (const row of rows) {
+        const values = row.times[index];
+        if (values.some(time=>time===null)) counts.unranked++;
+        else if (isTiedFirst(values,values[0])) counts['tied-first']++;
+        else {
+          const place = rank(values,0);
+          counts[place === null ? 'unranked' : places[place-1]]++;
+        }
+      }
+      const positions = Object.entries(counts);
+      const bar = positions.map(([cls,count]) => count ? '<span class="'+cls+'" style="flex-grow:'+count+'"></span>' : '').join('');
+      const legend = positions.map(([cls,count],i) => '<li><span class="swatch '+cls+'" aria-hidden="true"></span>'+labels[i]+' <strong>'+percent.format(rows.length ? count/rows.length : 0)+'</strong> ('+count+')</li>').join('');
+      return '<h3>'+html(strips[runtime])+'</h3><div class="rank-bar" aria-hidden="true">'+bar+'</div><ul class="legend">'+legend+'</ul>';
+    }).join('');
+  }
+  function heading(kind) {
+    const captions = {
+      scenarios: 'Scenario timings',
+      times: 'Mean timings',
+      ratios: 'First places and geometric mean ratios',
+    };
+    const text = kind === 'scenarios' ? 'Scenario' : 'Group';
+    const countColumn = kind === 'times' ? '<col class="count-col">' : '';
+    const countHeading = kind === 'times' ? '<th rowspan="2" scope="col">Valid cases</th>' : '';
+    const libraryHeadings = names.map(name => '<th scope="col">'+html(name)+'</th>').join('');
+    return '<caption class="muted">'+captions[kind]+'</caption>'+
+      '<colgroup><col class="scenario-col">'+countColumn+'</colgroup>'+
+      data.runtimes.map(()=>'<colgroup span="3"></colgroup>').join('')+
+      '<thead><tr><th rowspan="2" scope="col">'+text+'</th>'+countHeading+
+      data.runtimes.map(r=>'<th colspan="3" scope="colgroup">'+html(strips[r.runtime])+'</th>').join('')+
+      '</tr><tr>'+data.runtimes.map(()=>libraryHeadings).join('')+'</tr></thead>';
+  }
+  function ratioCells(rows, runtime) {
+    const times = rows.map(row => row.times[runtime]);
+    const complete = times.filter(values => values.every(value => value !== null));
+    const wins = complete.filter(values => rank(values, 0) === 1 || isTiedFirst(values, values[0])).length;
+    const winCell = complete.length
+      ? '<td>'+wins+' / '+complete.length+' first or tied<small>'+percent.format(wins / complete.length)+'</small></td>'
+      : '<td class="muted">-</td>';
+    const ratios = [1, 2].map(lib => {
+      const paired = times.filter(values => values[0] > 0 && values[lib] > 0)
+        .map(values => values[lib] / values[0]);
+      return paired.length
+        ? '<td title="'+paired.length+' comparable cases">'+Math.exp(paired.reduce((sum, ratio) => sum + Math.log(ratio), 0) / paired.length).toFixed(2)+'×</td>'
+        : '<td class="muted">-</td>';
+    });
+    return winCell+ratios.join('');
+  }
+  function groupRows(rows, kind) {
+    const key = el('group-by').value;
+    const groups = new Map();
+    for (const row of rows) {
+      const group = row.dimensions?.[key];
+      if (!groups.has(group)) groups.set(group,[]);
+      groups.get(group).push(row);
+    }
+    const groupsWithLabels = [...groups].map(([keyValue, group]) => [label(key, keyValue), group]);
+    if (kind === 'ratios' && rows.length) groupsWithLabels.unshift(['Full selection', rows]);
+    return groupsWithLabels.map(([name, group]) => {
+      const heading = '<tr><th scope="row">'+html(name)+'</th>';
+      if (kind === 'ratios') {
+        return heading+data.runtimes.map((_,runtime) => ratioCells(group,runtime)).join('')+'</tr>';
+      }
+      const common = group.filter(r => r.times.every(values => values.every(value=>value!==null)));
+      return heading+'<td>'+common.length+' / '+group.length+'</td>'+
+        data.runtimes.map((_,runtime) => {
+          const values = names.map((_,lib)=>common.length ? common.reduce((sum,row)=>sum+row.times[runtime][lib]/row.updates,0)/common.length : null);
+          return values.map((value,i)=>colored(value,i,values,'-')).join('');
+        }).join('')+'</tr>';
+    }).join('');
+  }
+  const perPage=30;
+  let page=0;
+  function show() {
+    const profile = data.profiles[Number(el('shots').value)];
+    el('raw').href = profile.source;
+    const active = filters.filter(select=>select.value!=='');
+    const query = el('query').value.trim().toLowerCase();
+    const rows = data.scenarios.filter(row => row.name.toLowerCase().includes(query) &&
+      active.every(select => String(row.dimensions?.[select.dataset.field])===select.value)).map(row=>({...row,times:times(row,profile)}));
+    ranking(rows);
+    const groupMetric = el('group-metric').value;
+    el('times-explanation').hidden = groupMetric !== 'times';
+    el('ratios-explanation').hidden = groupMetric !== 'ratios';
+    el('group-table').innerHTML = heading(groupMetric)+'<tbody>'+groupRows(rows,groupMetric)+'</tbody>';
+    const maxPage = Math.max(0,Math.ceil(rows.length/perPage)-1);
+    page=Math.min(page,maxPage);
+    const start=page*perPage;
+    const shown=rows.slice(start,start+perPage);
+    el('previous').disabled=page===0;
+    el('next').disabled=page>=maxPage;
+    el('page-status').textContent=rows.length ? (start+1)+' to '+(start+shown.length)+' of '+rows.length : 'No scenarios';
+    el('scenario-table').innerHTML = heading('scenarios')+'<tbody>'+shown.map(row => {
+      const dims=row.dimensions ?? {};
+      const details=Object.entries(dims).filter(([key])=>['treeDepth','siblings','matchRate','placement','key','attributes','input'].includes(key)).map(([key,value])=>
+        key === 'treeDepth' ? 'D'+value : key === 'siblings' ? 'W'+value : label(key,value)).join(' · ');
+      const name=row.name.startsWith('catalog/') ? row.name.split('/').slice(1,-1).join('/') : label('workload',dims.workload);
+      return '<tr><th scope="row" title="'+html(row.name)+'">'+html(name)+'<small>'+html(details)+'</small></th>'+
+        row.times.map((values,rt)=>values.map((value,lib)=>{
+          const result=row.measurements[profile.id][rt][lib];
+          const title=result?.status==='pass' ? 'Batches in ms · '+result.samples.slice(0,profile.shots).map(v=>number.format(v)).join(' / ')+(result.reuse ? ' · unkeyed identity '+result.reuse.retained+'/'+result.reuse.candidates : '') : result?.problem;
+          const unavailable = result?.status === 'failed' ? 'DOM check failed' : result?.status === 'pass' ? 'Below clock' : 'n/a';
+          return colored(value,lib,values,unavailable,title);
+        }).join('')).join('')+'</tr>';
+    }).join('')+'</tbody>';
+  }
+  el('filters').addEventListener('submit', event=>event.preventDefault());
+  el('filters').addEventListener('input',()=>{page=0;show()});
+  el('filters').addEventListener('reset',()=>queueMicrotask(()=>{page=0;show()}));
+  el('group-by').addEventListener('change',show);
+  el('group-metric').addEventListener('change',show);
+  el('previous').addEventListener('click',()=>{page--;show()});
+  el('next').addEventListener('click',()=>{page++;show()});
+  show();
+</script>
+</body></html>

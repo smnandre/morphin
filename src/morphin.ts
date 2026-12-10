@@ -1,6 +1,11 @@
+/**
+ * @author Simon André
+ * @see https://github.com/smnandre
+ */
+
 import { dom, type View } from './dom.ts';
 import { html, key, content, compatibleNodes as compatible } from './nodes.ts';
-import { record, claim, type Entry, type State } from './registry.ts';
+import { record, claim, emptyRegistry, type Entry, type State } from './registry.ts';
 import { discard, keepsNode, rule } from './policy.ts';
 
 // Public types. Only MorphInput and MorphOptions are exported; the others describe option fields.
@@ -61,9 +66,13 @@ const OPTIONS: (keyof MorphOptions)[] = [
 ];
 const warning = (w: MorphWarning) => console.warn('Morphin: ' + w.message, w.details);
 const controlSelector = 'template,input,textarea,select,option';
+const controlName = /^(?:template|input|textarea|select|option)$/i;
 const children = (n: Node) => d(content(n)).childNodes;
-const hasControls = (n: Node) =>
-  d(n).matches?.(controlSelector) || d(n).querySelector?.(controlSelector);
+const isControlElement = (v: View) => v.nodeType === 1 && controlName.test(v.localName);
+const hasControls = (n: Node) => {
+  const view = d(n);
+  return isControlElement(view) || (view.firstElementChild && view.querySelector(controlSelector));
+};
 // Live state of a kept field: value and checkedness, or the selected option values.
 type LiveState = [string, boolean] | string[];
 type Selection = [select: Node, index: number, values: boolean[] | null];
@@ -113,11 +122,14 @@ function increasing(seq: number[], positions: number[]): number[] {
   return result;
 }
 
-function parseHTML(doc: Document, html: string) {
-  const template = doc.createElement('template');
-  template.innerHTML = html;
+function parseHTML(doc: Document, markup: string, template = doc.createElement('template')) {
+  template.innerHTML = markup;
   return template.content as DocumentFragment;
 }
+
+// A plain call has no incoming-node hooks. Its private, bounded-size parser slot can
+// be reused after reconciliation; reentrant calls keep a separate template.
+const parsers = new WeakMap<Document, { template: HTMLTemplateElement; busy: boolean }>();
 
 // One morph. Its fields are the morph state, also read by policy.ts and registry.ts
 // (`_`-prefixed fields are mangled in the build). Methods live on the prototype, so a call allocates
@@ -148,7 +160,13 @@ class Morph implements State {
   declare _duplicates: Set<MorphKey> | null;
   declare _round: number;
 
-  constructor(current: Node, options: MorphOptions | null, o: MorphOptions, owned: boolean) {
+  constructor(
+    current: Node,
+    options: MorphOptions | null,
+    o: MorphOptions,
+    owned: boolean,
+    special: boolean | null,
+  ) {
     const k = o.key;
     if (k === '') {
       throw TypeError('morph() key must be a non-empty attribute name or a function');
@@ -158,12 +176,16 @@ class Morph implements State {
     const inner = o.skipContent;
     this._owned = owned;
     // State shared with the policy helpers.
-    this._nodes = new Map();
+    this._nodes = emptyRegistry;
     this._matchCount = false;
     // Identity: an attribute, indexed with native queries, or a function. An empty value is no key.
     this._keySelector =
-      attr &&
-      '[' + attr.replace(/[^a-z_-]/giu, (c) => '\\' + c.codePointAt(0)!.toString(16) + ' ') + ']';
+      attr === 'id'
+        ? '[id]'
+        : attr &&
+          '[' +
+            attr.replace(/[^a-z_-]/giu, (c) => '\\' + c.codePointAt(0)!.toString(16) + ' ') +
+            ']';
     this._key =
       attr === 'id'
         ? key
@@ -180,12 +202,12 @@ class Morph implements State {
             };
     this._beforeUpdate = o.beforeUpdate;
     this._beforeRemove = o.beforeRemove;
-    this._keepMissing = rule(o.keepMissing);
+    this._keepMissing = options ? rule(o.keepMissing) : null;
     // Rules on current elements; skipped regions are completely opaque.
     this._skip = skip == null ? null : rule(skip);
-    this._skipContent = rule(inner);
-    this._replace = rule(o.replaceContent);
-    this._keep = o.keepValue === true ? () => true : rule(o.keepValue || null);
+    this._skipContent = options ? rule(inner) : null;
+    this._replace = options ? rule(o.replaceContent) : null;
+    this._keep = options ? (o.keepValue === true ? () => true : rule(o.keepValue || null)) : null;
     // With selector rules and an attribute key, one native probe tells whether the fast key index applies.
     this._probe =
       !attr || typeof skip === 'function' || typeof inner === 'function'
@@ -199,7 +221,7 @@ class Morph implements State {
     // Whether the current tree holds form controls or templates. Without options, the unchanged-tree
     // shortcut needs it now; otherwise it is computed when first needed.
     this._current = current;
-    this._special = options ? null : !!hasControls(current);
+    this._special = special;
     this._unkeyed = false;
     this._duplicates = null;
     this._round = 0;
@@ -215,6 +237,53 @@ class Morph implements State {
       view?.nodeType === 1 &&
       (this._skip ? this._skip(n) : view.getAttribute('data-morphin') === 'false')
     );
+  }
+
+  // One element walk discovers control state and collects default keys. The explicit stack
+  // stores continuation siblings only when descending into a subtree.
+  _defaultIndex(root: Node, source: boolean): Map<MorphKey, Node | null> | null {
+    let keys: Map<MorphKey, Node | null> | null = null;
+    const rootView = d(root);
+    // Keep control discovery lazy when rules may run during the update.
+    const discoverControls = source && this._simple && !this._special;
+    if (discoverControls) this._special = isControlElement(rootView);
+    if (this._skipped(root, rootView)) {
+      if (discoverControls && !this._special)
+        this._special = !!rootView.querySelector?.(controlSelector);
+      return null;
+    }
+    let node = d(content(root, rootView)).firstElementChild;
+    const stack: Element[] = [];
+    while (node) {
+      const view = d(node);
+      const tag = view.localName;
+      if (discoverControls && !this._special && controlName.test(tag)) this._special = true;
+      const id = view.id;
+      if (id) {
+        keys ??= new Map();
+        if (keys.has(id)) {
+          (this._duplicates ??= new Set()).add(id);
+          keys.set(id, null);
+        } else {
+          keys.set(id, node);
+        }
+      }
+      const next = view.nextElementSibling;
+      const child = (tag === 'template' && view.namespaceURI === html ? d(view.content) : view)
+        .firstElementChild;
+      if (child) {
+        if (view.getAttribute('data-morphin') !== 'false') {
+          if (next) stack.push(next);
+          node = child;
+          continue;
+        }
+        if (discoverControls && !this._special) {
+          this._special = !!view.querySelector(controlSelector);
+        }
+      }
+      node = next ?? stack.pop() ?? null;
+    }
+    return keys;
   }
 
   // Keys of a tree, ambiguous ones mapped to null. Ignored regions and skipped subtrees are left out.
@@ -282,24 +351,80 @@ class Morph implements State {
     return map;
   }
 
-  _attributes(a: Node, b: Node) {
-    const av = d(a);
-    const bv = d(b);
+  _attributes(a: Node, av: View, bv: View) {
+    const old = av.attributes;
+    const incoming = bv.attributes;
+    const count = old.length;
+    if (count === 1 && incoming.length === 1) {
+      // A single reflected identity accounts for all attributes on ordinary list rows.
+      const id = av.getAttributeNS(null, 'id');
+      if (id !== null) {
+        if (bv.getAttributeNS(null, 'id') === id) return;
+      } else {
+        const classes = av.getAttributeNS(null, 'class');
+        if (classes !== null) {
+          if (bv.getAttributeNS(null, 'class') === classes) return;
+        } else {
+          const name = bv.getAttributeNames()[0];
+          const value = bv.getAttributeNS(null, name);
+          if (value !== null && av.getAttributeNS(null, name) === value) return;
+        }
+      }
+    } else if (count > 0 && count === incoming.length) {
+      // Common HTML attributes are unnamespaced. Checking unique names and their values
+      // proves equality without materializing either element's Attr wrappers.
+      const names = bv.getAttributeNames();
+      let changes: string[] | undefined;
+      let i = 0;
+      for (; i < count; i++) {
+        const name = names[i];
+        const value = bv.getAttributeNS(null, name);
+        const previous = av.getAttributeNS(null, name);
+        if (value === null || previous === null || names.indexOf(name) !== i) break;
+        if (value !== previous) {
+          if (count <= 4 || !/^[a-z_][a-z0-9._-]*$/i.test(name)) break;
+          (changes ??= []).push(name, value);
+        }
+      }
+      if (i === count) {
+        if (!changes) return;
+        // A custom element can synchronously change later attributes in this pass.
+        // Leave those elements on the live Attr iteration below.
+        const proto = Object.getPrototypeOf(a);
+        const window = av.ownerDocument.defaultView;
+        const tag = (a as Node & { [Symbol.toStringTag]: string })[Symbol.toStringTag];
+        const local = av.localName;
+        if (
+          window &&
+          proto === (window as unknown as Record<string, { prototype?: object }>)[tag]?.prototype &&
+          !isControlElement(av) &&
+          local !== 'form'
+        ) {
+          for (let j = 0; j < changes.length; j += 2) {
+            av.getAttributeNodeNS(null, changes[j])!.value = changes[j + 1];
+          }
+          return;
+        }
+      }
+    }
     // Qualified names and values alone cannot prove equality: namespaces and prefixes matter,
     // including programmatic attributes without a prefix and case-sensitive HTML attributes.
-    const old = av.attributes;
     for (let i = old.length - 1; i >= 0; i--) {
       const x = old[i];
       if (!bv.hasAttributeNS(x.namespaceURI, x.localName)) {
         av.removeAttributeNS(x.namespaceURI, x.localName);
       }
     }
-    for (const x of bv.attributes) {
-      const o = av.getAttributeNodeNS(x.namespaceURI, x.localName);
-      if (o?.name === x.name) {
+    for (const x of incoming) {
+      const space = x.namespaceURI;
+      const name = x.name;
+      const o = av.getAttributeNodeNS(space, x.localName);
+      if (o?.name === name) {
         if (o.value !== x.value) {
           o.value = x.value;
         }
+      } else if (space === null && /^[a-z_][a-z0-9._-]*$/i.test(name)) {
+        av.setAttributeNS(null, name, x.value);
       } else {
         av.setAttributeNodeNS(av.ownerDocument.importNode(x));
       }
@@ -346,17 +471,16 @@ class Morph implements State {
     }
   }
 
-  // Pairs the form controls of two equal-markup subtrees (positions match). With copy, copies their live
-  // state; otherwise tells whether it already matches what isEqualNode cannot see (templates hide content).
-  _controls(a: Node, b: Node, copy?: boolean) {
+  // Pairs controls of two equal-markup subtrees. Copy into a discovered list, or check live equality
+  // before deciding whether an update hook applies. Templates hide content from isEqualNode().
+  _controls(a: Node, b: Node, copy?: NodeListOf<Element>) {
     const av = d(a);
-    const bv = d(b);
-    const self = av.matches?.(controlSelector);
-    if (!self && !av.querySelector?.(controlSelector)) {
+    const self = !copy && isControlElement(av) && av.matches?.(controlSelector);
+    const old = copy ?? (self ? [a] : av.firstElementChild && av.querySelectorAll(controlSelector));
+    if (!old?.length) {
       return true;
     }
-    const old: ArrayLike<Node> = self ? [a] : av.querySelectorAll(controlSelector);
-    const next: ArrayLike<Node> = self ? [b] : bv.querySelectorAll(controlSelector);
+    const next: ArrayLike<Node> = self ? [b] : d(b).querySelectorAll(controlSelector);
     for (let i = 0; i < old.length; i++) {
       if (copy) {
         this._sync(old[i], next[i], true);
@@ -383,40 +507,81 @@ class Morph implements State {
 
   // Morphs a into b. root: a's update hook and attribute copy do not apply (a is the contentOnly
   // container, or a shallow clone of b). fresh: a is a new node built from b.
-  _patch(a: Node, b: Node, root = false, fresh = false, av: View = d(a), bv: View = d(b)): void {
+  _patch(
+    a: Node,
+    b: Node,
+    root = false,
+    fresh = false,
+    av: View = d(a),
+    bv: View = d(b),
+    equal?: boolean,
+    local = av.localName,
+    space = av.namespaceURI,
+  ): void {
+    const element = local != null;
     // Text and comments are updated directly: hooks and boundaries apply to elements.
-    if (av.nodeType === 3 || av.nodeType === 8) {
-      if (av.data !== bv.data) {
-        av.data = bv.data;
-      }
+    if (!element && (av.nodeType === 3 || av.nodeType === 8)) {
+      const value = bv.data;
+      if (av.data !== value) av.data = value;
       return;
     }
-    const local = av.localName;
-    const space = av.namespaceURI;
     const inner = local === 'template' && space === html ? av.content : a;
-    if (inner === a && !(root && bv.nodeType === 11) && av.isEqualNode(b)) {
-      const special = this._special ?? (this._special = !!hasControls(this._current));
+    if (inner === a && !(root && bv.nodeType === 11) && (equal ?? av.isEqualNode(b))) {
+      const knownControls = this._special;
+      const hasChildren = knownControls !== false && !!av.firstElementChild;
+      const special =
+        knownControls !== false &&
+        (hasChildren || isControlElement(av)) &&
+        (knownControls ?? (this._special = !!hasControls(this._current)));
       if (this._beforeUpdate) {
         if (!root && (!special || this._controls(a, b)) && !this._replace?.(a)) {
           return;
         }
-      } else if (!special || !hasControls(a)) {
+      } else if (!special) {
         return;
-      } else if (
-        // Equal markup, live form state to copy.
-        this._simple &&
-        !this._duplicates &&
-        !av.matches?.('template') &&
-        !this._skipped(a, av) &&
-        !av.querySelector?.(PROBE)
-      ) {
-        this._controls(a, b, true);
+      } else if (this._simple && !this._duplicates) {
+        const self = isControlElement(av) && av.matches?.(controlSelector);
+        if (!self && hasChildren) {
+          const field = av.firstElementChild!;
+          const view = d(field);
+          const tag = view.localName;
+          if (
+            view.namespaceURI === html &&
+            (tag === 'input' || tag === 'textarea' || tag === 'option') &&
+            !view.nextElementSibling &&
+            !view.firstElementChild &&
+            !this._skipped(a, av) &&
+            !this._skipped(field, view)
+          ) {
+            this._sync(field, bv.firstElementChild!, true);
+            return;
+          }
+        }
+        const controls = !self && hasChildren ? av.querySelectorAll(controlSelector) : null;
+        if (!self && !controls?.length) {
+          return;
+        }
+        if (
+          !av.matches?.('template') &&
+          !this._skipped(a, av) &&
+          (!hasChildren || !av.querySelector?.(PROBE))
+        ) {
+          if (self) {
+            this._sync(a, b, true);
+          } else {
+            this._controls(a, b, controls!);
+          }
+          return;
+        }
+      } else if (!(hasChildren ? hasControls(a) : av.matches?.(controlSelector))) {
         return;
       }
     }
     // An element without attributes cannot carry data-morphin: only a custom skip rule can apply.
-    const attrs = av.nodeType === 1 && av.hasAttributes();
-    const skipped = (attrs || !!this._skip) && this._skipped(a, av);
+    const attrs = element && av.hasAttributes();
+    const skipped = this._skip
+      ? element && this._skip(a)
+      : attrs && av.getAttribute('data-morphin') === 'false';
     const plain = this._simple && !root && !fresh;
     if (skipped) {
       return;
@@ -432,8 +597,8 @@ class Morph implements State {
     // Kept fields: their live state is saved here and restored once the element is updated.
     const tag = space === html ? local : '';
     const saved = !plain && !root && this._keep?.(a) && live(av, tag);
-    if (!root && av.nodeType === 1 && (attrs || bv.hasAttributes())) {
-      this._attributes(a, b);
+    if (!root && element && (attrs || bv.hasAttributes())) {
+      this._attributes(a, av, bv);
     }
     if (!plain && this._skipContent?.(a)) {
       if (saved) {
@@ -444,9 +609,11 @@ class Morph implements State {
     if (!saved && (tag === 'input' || tag === 'textarea' || tag === 'select')) {
       this._sync(a, b);
     }
-    const parent = inner;
-    const next = content(b, bv);
-    this._reconcile(parent, next, d(parent).firstChild, null, fresh || !!this._replace?.(a));
+    const next = root ? content(b, bv) : local === 'template' && space === html ? bv.content : b;
+    const cursor = (inner === a ? av : d(inner)).firstChild;
+    const replace = fresh || !!this._replace?.(a);
+    const first = (next === b ? bv : d(next)).firstChild;
+    if (cursor || first) this._reconcile(inner, next, cursor, null, replace, first);
     if (tag === 'option') {
       this._sync(a, b);
     }
@@ -471,29 +638,77 @@ class Morph implements State {
       while (cursor && cursor !== end && t) {
         const av = d(cursor);
         const bv = d(t);
-        if (
-          av.nodeType !== bv.nodeType ||
-          av.localName !== bv.localName ||
-          av.namespaceURI !== bv.namespaceURI
-        ) {
-          break;
+        const type = av.nodeType;
+        const match = type === 1 && this._matchCount && nodes.get(t)?._match;
+        // Reserved matches have already been checked for type, tag and namespace.
+        if (match ? match !== cursor : type !== bv.nodeType) break;
+        if (type === 3 || type === 8) {
+          const value = bv.data;
+          if (av.data !== value) av.data = value;
+        } else {
+          const local = av.localName;
+          if (!match && local !== bv.localName) break;
+          const space = av.namespaceURI;
+          if (!match && space !== bv.namespaceURI) break;
+          if (type === 1) {
+            if (
+              !match &&
+              !this._unkeyed &&
+              (this._key === key ? bv.id || av.id : this._keyed(t) || this._keyed(cursor))
+            )
+              break;
+            if (this._keepMissing && keepsNode(cursor, this)) break;
+          }
+          this._patch(cursor, t, false, false, av, bv, undefined, local, space);
         }
-        const match = nodes.get(t)?._match;
-        if (match ? match !== cursor : !this._unkeyed && (this._keyed(t) || this._keyed(cursor))) {
-          break;
-        }
-        // Kept nodes need the divergent pass.
-        if (this._keepMissing && keepsNode(cursor, this)) {
-          break;
-        }
-        this._patch(cursor, t, false, false, av, bv);
         cursor = av.nextSibling;
         t = bv.nextSibling;
+      }
+      // A single incompatible node cannot be reused when no identities were reserved.
+      if (
+        this._simple &&
+        !this._matchCount &&
+        cursor &&
+        cursor !== end &&
+        t &&
+        d(cursor).nextSibling === end &&
+        !d(t).nextSibling &&
+        !compatible(cursor, t)
+      ) {
+        this._place(parent, t, null, cursor, false, 0);
+        if (d(cursor).parentNode === parent) d(cursor).remove();
+        return;
       }
     }
     if ((cursor && cursor !== end) || t) {
       this._divergent(parent, t, cursor, end, replace);
     }
+  }
+
+  // Small incoming branches do not need a selector to detect a reserved descendant.
+  _hasIncomingClaim(view: View): boolean | null {
+    let node = view.firstElementChild;
+    let remaining = 12;
+    let stack: Element[] | undefined;
+    while (node) {
+      if (--remaining < 0) return null;
+      const child = d(node);
+      if (
+        child.localName === 'template' ||
+        (this._nodes.get(node)?._match && (child.hasAttribute('id') || child.matches('[id]')))
+      ) {
+        return true;
+      }
+      const next = child.nextElementSibling;
+      const first = child.firstElementChild;
+      if (first) {
+        if (next) (stack ??= []).push(next);
+        node = first;
+      } else {
+        node = next ?? stack?.pop() ?? null;
+      }
+    }
+    return false;
   }
 
   // Inserts the node for t at cursor: its match, or a new node. Returns the next cursor, or false
@@ -506,22 +721,28 @@ class Morph implements State {
     replace: boolean,
     token: number,
   ): Node | null {
+    if (!match && !this._matchCount) {
+      const node = this._owned ? t : cloneInput(t);
+      if (node !== cursor) d(parent).insertBefore(node, cursor);
+      return d(node).nextSibling;
+    }
     const bv = d(t);
     const nodes = this._nodes;
     let node = match;
     let complete = false;
     if (!node) {
       // Leaves cannot contain a matched descendant. Only containers need a key search.
-      complete =
-        !this._matchCount ||
-        bv.nodeType !== 1 ||
-        (!bv.firstElementChild && bv.localName !== 'template');
+      complete = bv.nodeType !== 1 || (!bv.firstElementChild && bv.localName !== 'template');
       if (!complete && this._keySelector) {
-        complete = true;
-        for (const n of d(content(t)).querySelectorAll?.(this._keySelector + ',template') || []) {
-          if (nodes.get(n)?._match || d(n).localName === 'template') {
-            complete = false;
-            break;
+        const view = d(content(t, bv));
+        const found = this._key === key ? this._hasIncomingClaim(view) : null;
+        complete = found !== true;
+        if (found === null) {
+          for (const n of view.querySelectorAll(this._keySelector + ',template')) {
+            if (nodes.get(n)?._match || d(n).localName === 'template') {
+              complete = false;
+              break;
+            }
           }
         }
       }
@@ -548,6 +769,30 @@ class Morph implements State {
     return d(node).nextSibling;
   }
 
+  // Homogeneous outgoing tails can be replaced without running an unsuccessful
+  // positional search for each differently shaped incoming sibling.
+  _replaceDisjoint(parent: Node, old: Node[], next: Node[], cursor: Node | null): boolean {
+    const first = old[0];
+    const shape = d(first);
+    for (let i = 1; i < old.length; i++) {
+      if (!compatible(first, old[i], shape)) return false;
+    }
+    for (const node of next) {
+      if (compatible(first, node, shape)) return false;
+    }
+    const view = d(parent);
+    for (const target of next) {
+      const node = this._owned ? target : cloneInput(target);
+      if (node !== cursor) view.insertBefore(node, cursor);
+      cursor = d(node).nextSibling;
+    }
+    for (const node of old) {
+      const view = d(node);
+      if (view.parentNode === parent) view.remove();
+    }
+    return true;
+  }
+
   // Matches the remaining incoming siblings by key, then by order among compatible unkeyed nodes;
   // removes or defers the removal of unused current siblings.
   _divergent(
@@ -560,12 +805,22 @@ class Morph implements State {
     const old: Node[] = [];
     const list: Node[] = [];
     const token = ++this._round;
-    const nodes = this._nodes;
+    const nodes = this._nodes === emptyRegistry ? (this._nodes = new Map()) : this._nodes;
     for (let n = cursor; n && n !== end; n = d(n).nextSibling) {
       old.push(n);
     }
     for (let n = start; n; n = d(n).nextSibling) {
       list.push(n);
+    }
+    if (
+      this._simple &&
+      !this._matchCount &&
+      !replace &&
+      old.length >= 4 &&
+      list.length >= 3 &&
+      this._replaceDisjoint(parent, old, list, cursor)
+    ) {
+      return;
     }
     if (replace) {
       cursor = null;
@@ -615,10 +870,15 @@ class Morph implements State {
       }
     }
     let scan = 0;
+    let lastByName: Map<string | number, number> | null = null;
     for (let j = 0; j < list.length; j++) {
       const t = list[j];
-      let match: Node | null | undefined = matches ? matches[j] : nodes.get(t)?._match;
-      while (cursor && cursor !== end && nodes.get(cursor)?._keep) {
+      let match: Node | null | undefined = matches
+        ? matches[j]
+        : this._matchCount
+          ? nodes.get(t)?._match
+          : undefined;
+      while (this._keepMissing && cursor && cursor !== end && nodes.get(cursor)?._keep) {
         cursor = d(cursor).nextSibling;
       }
       if (replace) {
@@ -628,13 +888,33 @@ class Morph implements State {
         match = null;
       }
       if (!match && !replace && !this._keyed(t)) {
-        for (let i = scan; i < old.length; i++) {
-          const n = old[i];
-          const e = nodes.get(n);
-          if (!e?._claims && !e?._keep && !this._keyed(n) && compatible(n, t)) {
-            match = n;
-            scan = i + 1;
-            break;
+        const view = d(t);
+        const plain = this._simple;
+        if (!lastByName || (lastByName.get(view.localName ?? view.nodeType) ?? -1) >= scan) {
+          for (let i = scan; i < old.length; i++) {
+            const n = old[i];
+            if (plain && !compatible(n, t, d(n), view)) continue;
+            const e = nodes.get(n);
+            if (
+              !e?._claims &&
+              !e?._keep &&
+              !this._keyed(n) &&
+              (plain || compatible(n, t, d(n), view))
+            ) {
+              match = n;
+              scan = i + 1;
+              break;
+            }
+          }
+          // A failed search leaves scan unchanged. Index immutable names on long tails so a
+          // later sibling cannot rescan them for a name that is absent. Still check identity
+          // claims and namespace compatibility for any candidates we might reuse.
+          if (!match && !lastByName && plain && old.length - scan >= 8 && list.length - j >= 4) {
+            lastByName = new Map();
+            for (let i = scan; i < old.length; i++) {
+              const v = d(old[i]);
+              lastByName.set(v.localName ?? v.nodeType, i);
+            }
           }
         }
       }
@@ -674,17 +954,22 @@ class Morph implements State {
   // Deferred removals, then select selections.
   _finish(): void {
     const nodes = this._nodes;
-    for (const n of this._forced || []) {
-      if (d(n).parentNode) {
-        d(n).remove();
+    if (this._forced) {
+      for (const n of this._forced) {
+        if (d(n).parentNode) {
+          d(n).remove();
+        }
       }
     }
-    for (const n of this._pending || []) {
-      if (d(n).parentNode && !nodes.get(n)?._claims) {
-        discard(n, this);
+    if (this._pending) {
+      for (const n of this._pending) {
+        if (d(n).parentNode && !nodes.get(n)?._claims) {
+          discard(n, this);
+        }
       }
     }
-    for (const [n, index, values] of this._selections || []) {
+    if (!this._selections) return;
+    for (const [n, index, values] of this._selections) {
       const v = d(n);
       if (v.multiple) {
         for (let i = 0; i < values!.length; i++) {
@@ -706,38 +991,51 @@ function run(
   mode: 0 | 1,
   doc: Document,
   consumeInput: boolean,
+  currentView: View,
+  template?: HTMLTemplateElement,
 ): Node {
   const o = options || NONE;
   const inside = !mode;
-  // A string input reads as a node without nodeType.
-  const view = d(input as Node | null);
+  const isHTML = typeof input === 'string';
+  const view = isHTML ? null : d(input as Node | null);
   const type = view?.nodeType;
-  let targets: Node[];
+  let targets: Node[] | undefined;
+  let directTarget: Node | undefined;
+  let compatibleRoot = false;
   let carrier: Node | null | undefined;
   let owned = !!consumeInput;
-  if (typeof input === 'string') {
-    carrier = parseHTML(doc, input);
+  if (isHTML) {
+    carrier = parseHTML(doc, input, template);
     owned = true;
   } else if (type === 11) {
     carrier = input as DocumentFragment;
   }
   if (carrier) {
-    targets = [...d(carrier).childNodes];
-    // Ignore surrounding whitespace without mutating caller-owned input, even on invalid roots.
-    if (mode) {
-      let first = 0;
-      let last = targets.length;
-      const blank = (n: Node) => n.nodeType === 3 && !(n as Text).data.trim();
-      while (first < last && blank(targets[first])) first++;
-      while (last > first && blank(targets[last - 1])) last--;
-      if (first || last !== targets.length) {
-        targets = targets.slice(first, last);
-        carrier = null;
+    const view = d(carrier);
+    const first = mode === 1 ? view.firstChild : null;
+    if (first?.nodeType === 1 && !d(first).nextSibling) {
+      directTarget = first;
+    } else {
+      targets = [...view.childNodes];
+      // Ignore surrounding whitespace without mutating caller-owned input, even on invalid roots.
+      if (mode) {
+        let first = 0;
+        let last = targets.length;
+        const blank = (n: Node) => n.nodeType === 3 && !(n as Text).data.trim();
+        while (first < last && blank(targets[first])) first++;
+        while (last > first && blank(targets[last - 1])) last--;
+        if (first || last !== targets.length) {
+          targets = targets.slice(first, last);
+          carrier = null;
+        }
       }
     }
   } else if (type === 9) {
     const root = (view as unknown as Document).documentElement;
     targets = root ? [root] : [];
+  } else if (mode === 1 && type && view && compatible(current, input as Node, currentView, view)) {
+    directTarget = input as Node;
+    compatibleRoot = true;
   } else {
     targets = type
       ? [input as Node]
@@ -745,23 +1043,21 @@ function run(
         ? input
         : Array.from((input as Iterable<Node> | null) || []);
   }
-  if (mode === 1 && targets.length !== 1) {
+  if (mode === 1 && !directTarget && targets!.length !== 1) {
     throw TypeError('morph() expects one root node; pass contentOnly: true to morph children');
   }
-  const direct =
-    mode === 1 && type && type !== 9 && type !== 11 && compatible(current, input as Node);
-  if (!carrier && !direct) {
-    const parent = d(targets[0])?.parentNode;
+  if (!carrier && !directTarget) {
+    const parent = d(targets![0])?.parentNode;
     const siblings = parent?.nodeType === 11 ? parent.childNodes : null;
-    let i = siblings?.length === targets.length ? targets.length : -1;
-    while (i > 0 && siblings![i - 1] === targets[i - 1]) i--;
+    let i = siblings?.length === targets!.length ? targets!.length : -1;
+    while (i > 0 && siblings![i - 1] === targets![i - 1]) i--;
     if (i === 0) {
       carrier = parent;
     } else {
       const transfer = owned;
       const fragment = doc.createDocumentFragment();
       owned = true;
-      for (const n of targets) {
+      for (const n of targets!) {
         fragment.append(transfer ? n : cloneInput(n));
       }
       carrier = fragment;
@@ -769,46 +1065,55 @@ function run(
     }
   }
   // With contentOnly, carrier is always set; otherwise there is exactly one target.
-  const target = (direct ? input : inside ? carrier : targets[0]) as Node;
-  const m = new Morph(current, options, o, owned);
-  const nodes = m._nodes;
-  const warn = o.onWarning || warning;
-  // Unchanged tree without options: one comparison.
-  if (!options && !m._special) {
-    const old = children(current);
-    let i = 0;
-    if (inside && old.length === targets.length) {
-      while (i < old.length && d(old[i]).isEqualNode(targets[i])) {
-        i++;
+  const target = (directTarget ?? (inside ? carrier : targets![0])) as Node;
+  const targetView = directTarget === input && view ? view : d(target);
+  let equal: boolean | undefined;
+  let special: boolean | null = null;
+  // Unchanged trees without special state need no reconciliation context.
+  if (!options) {
+    if (inside) {
+      const old = children(current);
+      if (old.length === targets!.length) {
+        let i = 0;
+        while (i < old.length && d(old[i]).isEqualNode(targets![i])) i++;
+        if (i === old.length) special = !!hasControls(current);
       }
-      if (i === old.length) {
-        return current;
-      }
+    } else {
+      equal = currentView.isEqualNode(target);
+      if (equal) special = !!hasControls(current);
     }
-    if (mode === 1 && d(current).isEqualNode(target)) {
-      return current;
-    }
+    if (special === false) return current;
   }
+  const m = new Morph(current, options, o, owned, special);
+  const warn = o.onWarning || warning;
   const incoming = (inside ? target : target || carrier) as Node;
   // Without any key in the current tree (one native query) there is nothing to index. Template
   // contents are invisible to selectors, so a template sends the tree through the index.
   const ids = !!m._probe;
+  const defaultIndex = m._key === key && !m._skip && !m._skipContent;
   const bare =
+    !defaultIndex &&
     ids &&
-    content(current) === current &&
-    !d(current).querySelector?.(m._keySelector + ',template');
-  const oldKeys = bare ? new Map() : m._index(current, true);
+    content(current, currentView) === current &&
+    !currentView.querySelector?.(m._keySelector + ',template');
+  const oldKeys = defaultIndex
+    ? m._defaultIndex(current, true)
+    : bare
+      ? null
+      : m._index(current, true);
   // Root identities are paired separately; indexes describe descendants.
   // Both are elements (they carry ids): compare their tags.
-  if (oldKeys.size) {
-    m._index(incoming, false).forEach((t, k) => {
-      const n = oldKeys.get(k);
-      const a = n && d(n);
-      const b = t && d(t);
-      if (a && b && compatible(n, t, a, b) && !nodes.get(t)?._match) {
-        claim(t, n, m);
-      }
-    });
+  if (oldKeys?.size) {
+    (defaultIndex ? m._defaultIndex(incoming, false) : m._index(incoming, false))?.forEach(
+      (t, k) => {
+        const n = oldKeys.get(k);
+        const a = n && d(n);
+        const b = t && d(t);
+        if (a && b && compatible(n, t, a, b) && !m._nodes.get(t)?._match) {
+          claim(t, n, m);
+        }
+      },
+    );
   }
   if (m._duplicates) {
     warn({
@@ -819,9 +1124,12 @@ function run(
   }
   // With the default key and no id anywhere, nothing is keyed: skip per-node key reads.
   m._unkeyed =
-    ids && !oldKeys.size && !m._keyed(current) && !d(incoming).querySelector?.(m._keySelector!);
-  if (inside || (mode === 1 && compatible(current, target))) {
-    m._patch(current, target, !!inside);
+    ids &&
+    !oldKeys?.size &&
+    !m._keyed(current) &&
+    (!d(content(incoming)).firstElementChild || !d(incoming).querySelector?.(m._keySelector!));
+  if (inside || compatibleRoot || compatible(current, target, currentView, targetView)) {
+    m._patch(current, target, !!inside, false, currentView, targetView, equal);
     m._finish();
     return current;
   }
@@ -869,22 +1177,23 @@ function cloneInput(node: Node, clone: Node = d(node).cloneNode(true)): Node {
 
 // Returns what refocuses the focused element, with its text selection, if the morph detached it (moved
 // without moveBefore()) or replaced it (found again by id); null when nothing inside current has focus.
-function captureFocus(doc: Document, current: Node): (() => void) | null {
+function captureFocus(doc: Document, current: View): (() => void) | null {
   // A document is never a form: no view needed.
   const document = doc;
   const active = document.activeElement;
-  const id = d(active)?.id;
-  if (!active || active === document.body || !d(current).contains?.(active)) {
+  if (!active || !current.contains?.(active) || active === document.body) {
     return null;
   }
+  const currentView = d(active);
+  const id = currentView.id;
   let selection: [number, number, 'forward' | 'backward' | 'none' | undefined] | undefined;
   try {
-    if (d(active).selectionStart != null) {
-      const view = d(active);
+    const start = currentView.selectionStart;
+    if (start != null) {
       selection = [
-        view.selectionStart,
-        view.selectionEnd,
-        view.selectionDirection,
+        start,
+        currentView.selectionEnd,
+        currentView.selectionDirection,
       ] as typeof selection;
     }
   } catch {}
@@ -924,14 +1233,39 @@ export function morph(current: Node, input: MorphInput | null, options?: MorphOp
   // contentOnly, keepFocus and consumeInput alone keep the unchanged-tree shortcut and plain paths.
   // Options are read by name, so non-enumerable ones count too.
   let only = true;
-  for (const name of OPTIONS) {
-    if (o[name] !== undefined) {
-      only = false;
-      break;
+  if (options) {
+    for (const name of OPTIONS) {
+      if (o[name] !== undefined) {
+        only = false;
+        break;
+      }
     }
   }
-  const refocus = o.keepFocus === false ? null : captureFocus(doc, current);
-  const result = run(current, input, only ? null : o, mode, doc, o.consumeInput === true);
-  refocus?.();
-  return result;
+  const refocus = o.keepFocus === false ? null : captureFocus(doc, view);
+  let parser;
+  if (only && typeof input === 'string' && input.length <= 2048) {
+    parser = parsers.get(doc);
+    if (!parser) {
+      parser = { template: doc.createElement('template'), busy: false };
+      parsers.set(doc, parser);
+    }
+    if (parser.busy) parser = undefined;
+  }
+  if (parser) parser.busy = true;
+  try {
+    const result = run(
+      current,
+      input,
+      only ? null : o,
+      mode,
+      doc,
+      o.consumeInput === true,
+      view,
+      parser?.template,
+    );
+    refocus?.();
+    return result;
+  } finally {
+    if (parser) parser.busy = false;
+  }
 }

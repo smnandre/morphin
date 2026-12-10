@@ -1,6 +1,6 @@
 # Morphin module
 
-One runtime export: morph. Read README.md and API.md. Framework policies belong in consumers, not this dependency-free engine.
+One runtime export: morph. Read README.md, docs/api.md and docs/testing.md. Framework policies belong in consumers, not this dependency-free engine.
 
 - pnpm install --frozen-lockfile; pnpm build; pnpm test; pnpm test:types; pnpm typecheck; pnpm check; pnpm verify; pnpm size.
 - pnpm test:browser uses managed Chromium, Firefox and WebKit against the built dist. The user-facing runtime contract is Baseline 2025. Install it through Playwright when needed.

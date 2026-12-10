@@ -17,22 +17,65 @@ export type View = Element &
 const VIEW = Symbol();
 const NODE = Symbol();
 
-interface Target {
+interface FormView {
   [NODE]: HTMLFormElement;
-  [key: PropertyKey]: unknown;
 }
 
-const access: ProxyHandler<Target> = {
-  get(target, key) {
-    const form = target[NODE];
-    const value = target[key] ?? Reflect.get(Object.getPrototypeOf(form), key, form);
-    return typeof value !== 'function' || target[key] ? value : (target[key] = value.bind(form));
+function read(view: FormView, key: PropertyKey) {
+  const form = view[NODE];
+  return Reflect.get(Object.getPrototypeOf(form), key, form);
+}
+
+function write(view: FormView, key: PropertyKey, value: unknown): boolean {
+  const form = view[NODE];
+  return Reflect.set(Object.getPrototypeOf(form), key, value, form);
+}
+
+const fallback = new Proxy(Object.create(null), {
+  get(_target, key, view: FormView) {
+    const member = read(view, key);
+    if (typeof member !== 'function') return member;
+    const method = member.bind(view[NODE]);
+    Object.defineProperty(view, key, { value: method });
+    return method;
   },
-  set(target, key, value) {
-    const form = target[NODE];
-    return Reflect.set(Object.getPrototypeOf(form), key, value, form);
+  set(_target, key, value, view: FormView) {
+    return write(view, key, value);
   },
-};
+});
+
+// Native-style getters for common reads avoid a Proxy trap on the entire view.
+// Other members use the prototype fallback, and bound methods become own properties.
+const formView = Object.create(fallback);
+for (const key of [
+  'nodeType',
+  'namespaceURI',
+  'localName',
+  'ownerDocument',
+  'id',
+  'attributes',
+  'parentNode',
+  'parentElement',
+  'firstChild',
+  'lastChild',
+  'previousSibling',
+  'nextSibling',
+  'firstElementChild',
+  'nextElementSibling',
+  'childNodes',
+]) {
+  Object.defineProperty(formView, key, {
+    get(this: FormView) {
+      return read(this, key);
+    },
+    set:
+      key === 'id'
+        ? function (this: FormView, value: string) {
+            if (!write(this, key, value)) throw TypeError('Cannot write the form ID');
+          }
+        : undefined,
+  });
+}
 
 export function dom(node: Node): View;
 export function dom(node: Node | null | undefined): View | null | undefined;
@@ -44,7 +87,9 @@ export function dom(node: Node | null | undefined): View | null | undefined {
   return (
     form[VIEW] ||
     (Object.defineProperty(form, VIEW, {
-      value: new Proxy({ __proto__: null, [NODE]: form } as unknown as Target, access),
+      value: Object.defineProperty(Object.create(formView), NODE, {
+        value: form,
+      }),
     })[VIEW] as View)
   );
 }

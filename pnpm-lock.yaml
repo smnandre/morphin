@@ -8,6 +8,9 @@ importers:
 
   .:
     devDependencies:
+      '@hotwired/turbo':
+        specifier: 8.0.23
+        version: 8.0.23
       '@types/jsdom':
         specifier: ^30.0.0
         version: 30.0.0
@@ -17,9 +20,15 @@ importers:
       esbuild:
         specifier: 0.28.1
         version: 0.28.1
+      idiomorph:
+        specifier: 0.8.0
+        version: 0.8.0
       jsdom:
         specifier: 31.0.1
         version: 31.0.1
+      morphdom:
+        specifier: 2.7.8
+        version: 2.7.8
       playwright:
         specifier: 1.65.0
         version: 1.65.0
@@ -200,6 +209,10 @@ packages:
       '@noble/hashes':
         optional: true
 
+  '@hotwired/turbo@8.0.23':
+    resolution: {integrity: sha512-GZ7cijxEZ6Ig71u7rD6LHaRv/wcE/hNsc+nEfiWOkLNqUgLOwo5MNGWOy5ZV9ZUDSiQx1no7YxjTNnT4O6//cQ==}
+    engines: {node: '>= 18'}
+
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
 
@@ -262,6 +275,9 @@ packages:
     resolution: {integrity: sha512-UikN5yr7xsCDAq87Or5or0PAlD3HJJOKVzM05az588WnpDJ4Ux7a2A53Qi6gofGg2/EtvF/H4hCi/TXfCW4Y6w==}
     engines: {node: ^22.13.0 || >=24.0.0}
 
+  idiomorph@0.8.0:
+    resolution: {integrity: sha512-R47JBL+6jHDQvcnbppIUtXXcxi5h6+wuCEEZXnRhUltsgzPFKzThL5PuHppP9ypJuy+7WawcY1TsSBD/iQbMhw==}
+
   is-alphabetical@2.0.1:
     resolution: {integrity: sha512-FWyyY60MeTNyeSRpkM2Iry0G9hpr7/9kD40mD/cGQEuilcZYS4okz8SN2Q6rLCJ8gbCt6fN+rC+6tMGS99LaxQ==}
 
@@ -286,6 +302,9 @@ packages:
   lru-cache@11.5.4:
     resolution: {integrity: sha512-B8nJCTi8JuSaDBg0tBdnImV6j5O2CXaqKfdj24ZTCFbyivN8KZ2Z+RL3aHjwJAfLutD9cNnObG4SIgW4gMufiw==}
     engines: {node: 20 || >=22}
+
+  morphdom@2.7.8:
+    resolution: {integrity: sha512-D/fR4xgGUyVRbdMGU6Nejea1RFzYxYtyurG4Fbv2Fi/daKlWKuXGLOdXtl+3eIwL110cI2hz1ZojGICjjFLgTg==}
 
   parse5-parser-stream@8.1.1:
     resolution: {integrity: sha512-hMcVbbUJcQmP8rURWUdYrT1flRiBiBVjq/RYGguJpDUgIXSqdYKlE0CxthmdMWoSlBAuL5bUBa73g0pttSy7Hw==}
@@ -463,6 +482,8 @@ snapshots:
 
   '@exodus/bytes@1.16.0': {}
 
+  '@hotwired/turbo@8.0.23': {}
+
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
@@ -555,6 +576,8 @@ snapshots:
     transitivePeerDependencies:
       - '@noble/hashes'
 
+  idiomorph@0.8.0: {}
+
   is-alphabetical@2.0.1: {}
 
   is-alphanumerical@2.0.1:
@@ -590,6 +613,8 @@ snapshots:
       - '@noble/hashes'
 
   lru-cache@11.5.4: {}
+
+  morphdom@2.7.8: {}
 
   parse5-parser-stream@8.1.1:
     dependencies:
