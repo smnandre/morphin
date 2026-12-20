@@ -13,7 +13,7 @@ await rm(dist, { recursive: true, force: true });
 await mkdir(dist, { recursive: true });
 
 // esbuild strips types, bundles, minifies and mangles private `_` properties; terser then compresses
-// further (about 230 bytes less gzip than esbuild alone), keeping the source map chained to the sources.
+// further (about 230 bytes less gzip than esbuild alone).
 const bundled = await build({
   entryPoints: [join(root, 'src/morphin.ts')],
   outfile: join(dist, 'morphin.js'),
@@ -23,20 +23,10 @@ const bundled = await build({
   target: 'es2022',
   minify: true,
   mangleProps: /^_/,
-  sourcemap: 'external',
   write: false,
 });
-const code = bundled.outputFiles.find((file) => file.path.endsWith('.js')).text;
-const map = bundled.outputFiles.find((file) => file.path.endsWith('.map')).text;
-const result = await minify(
-  { 'morphin.js': code },
-  {
-    ...terserOptions,
-    sourceMap: { content: map, url: 'morphin.js.map', filename: 'morphin.js' },
-  },
-);
+const result = await minify(bundled.outputFiles[0].text, terserOptions);
 await writeFile(join(dist, 'morphin.js'), result.code + '\n');
-await writeFile(join(dist, 'morphin.js.map'), result.map as string);
 
 // Public declarations come from the sources. Only the entry declaration is shipped: the public types
 // live in src/morphin.ts.

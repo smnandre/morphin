@@ -8,7 +8,6 @@ const staticFiles = new Map<string, readonly [string, URL]>([
   ['/demo.css', ['text/css', new URL('./demo.css', import.meta.url)]],
   ['/demo.js', ['text/javascript', new URL('./browser.js', import.meta.url)]],
   ['/morphin.js', ['text/javascript', new URL('../dist/morphin.js', import.meta.url)]],
-  ['/morphin.js.map', ['application/json', new URL('../dist/morphin.js.map', import.meta.url)]],
   [
     '/turbo.js',
     [
