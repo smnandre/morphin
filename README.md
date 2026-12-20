@@ -61,7 +61,7 @@ Defaults to `false`, leaving caller-owned DOM input intact. Set it to `true` if 
 
 #### `key`
 
-Defaults to `id`. Pass an attribute name or a function that returns a string, number, or symbol. Keys should be stable and unique within the updated tree. An empty value is unkeyed. Duplicate keys disable identity matching for those keys and trigger `onWarning`.
+Defaults to `id`. Pass an attribute name or a function that returns a stable, unique string. Return `null`, `undefined` or an empty string for an unkeyed element. For example, `"0"` is a key and the number `0` is ignored. Duplicate keys disable identity matching for those keys and trigger `onWarning`.
 
 ```js
 morph(list, '<li data-key="b">B</li><li data-key="a">A</li>', {

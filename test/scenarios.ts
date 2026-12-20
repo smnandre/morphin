@@ -295,23 +295,30 @@ export const scenarios = [
     },
   },
   {
-    name: 'numeric zero and symbol functional keys retain identity',
+    name: 'numeric-looking strings retain their exact identity',
     run({ document, morph }) {
-      const other = Symbol('other');
-      const current = root(
-        document,
-        '<main><i data-key="zero">A</i><i data-key="other">B</i></main>',
-      );
-      const [a, b] = current.children;
-      morph(current, '<main><i data-key="other">B2</i><i data-key="zero">A2</i></main>', {
-        key: (element) =>
-          element.getAttribute('data-key') === 'zero'
-            ? 0
-            : element.hasAttribute('data-key')
-              ? other
-              : null,
+      const current = root(document, '<main><i id="0"></i><i id="-1"></i><i id="3.14"></i></main>');
+      const [a, b, c] = current.children;
+      morph(current, '<main><i id="3.14"></i><i id="0"></i><i id="-1"></i></main>', {
+        key: (element) => element.id,
       });
-      check(current.firstChild === b && current.lastChild === a, 'zero/symbol identity lost');
+      check(current.firstChild === c && current.children[1] === a && current.lastChild === b, 'lost identity');
+    },
+  },
+  {
+    name: 'empty and non-string key results leave nodes unkeyed without coercion',
+    run({ document, morph }) {
+      for (const value of ['', null, undefined, 0, 42, -1, 3.14, Symbol(), false, true]) {
+        const key = (el) => (el.hasAttribute('live') ? value : null);
+        const current = root(document, '<main><i live>A</i><i>B</i></main>');
+        const first = current.firstChild;
+        morph(current, '<main><i>B</i><i live>A</i></main>', { key });
+        check(current.firstChild === first && first.textContent === 'B', 'expected positional update');
+
+        const skipped = root(document, '<main data-morphin="false"><i live>A</i></main>');
+        morph(skipped, '<i live>B</i>', { key, contentOnly: true, islands: '[live]' });
+        check(skipped.textContent === 'A', 'unkeyed island was updated');
+      }
     },
   },
   ...['wire:key', 'data.key', 'data-1', '1key', '-1key', 'clé'].map((attribute) => ({

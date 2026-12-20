@@ -22,7 +22,7 @@ DOM input is cloned with its live form state by default. `consumeInput: true` pe
 |---|---|---|
 | `contentOnly` | `false` | Reconcile only children; keep root/attributes. |
 | `consumeInput` | `false` | Incoming DOM may be moved rather than cloned. |
-| `key` | `'id'` | Attribute name or `(element) => string \| number \| symbol \| null \| undefined`. Empty values are unkeyed. |
+| `key` | `'id'` | Attribute name or `(element) => string \| null \| undefined`. Empty values are unkeyed. |
 | `keepFocus` | `true` | Restore focus and selection to the focused element, or to its replacement with the same ID. |
 | `keepValue` | unset | Boolean or predicate preserving selected fields’ live value/checkedness/selection. |
 | `skip` | `[data-morphin="false"]` | Preserve the element and its contents except for explicitly enabled islands. |
@@ -37,7 +37,7 @@ DOM input is cloned with its live form state by default. `consumeInput: true` pe
 | `beforeRemove` | unset | `(node) => false \| void`; veto a direct unmatched removal. |
 | `onWarning` | `console.warn` | Receives duplicate-key warnings. Throw to make them strict errors. |
 
-Key functions receive elements only. `null`, `undefined` and the empty string mean no key; `0` and symbols are valid keys. Attribute names are literal names, not CSS selectors; an empty name throws.
+Key functions receive elements only. Only non-empty strings identify elements. JavaScript callers can return other values, which leave the element unkeyed without conversion. For example, `"0"` and `"-1"` are valid keys, while numbers and symbols are ignored. Attribute names are literal. An empty attribute name throws.
 
 Rules inspect current elements. `skip` also runs on incoming elements while keys are indexed: keyed elements inside a skipped incoming element are not matched. Unkeyed compatible siblings match in order. Unique keys retain object identity through moves, including across parents; duplicates disable identity for that key and produce a warning. Duplicates found only in incoming content are reported when the current tree has keys.
 

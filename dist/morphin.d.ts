@@ -2,7 +2,6 @@
  * @author Simon André
  * @see https://github.com/smnandre
  */
-type MorphKey = string | number | symbol;
 export type MorphInput = Node | string | Iterable<Node>;
 /** A CSS selector, or a predicate, evaluated on current elements (skip also on incoming elements while keys are indexed). */
 type MorphRule = string | ((element: Element) => boolean);
@@ -17,8 +16,8 @@ export interface MorphOptions {
     consumeInput?: boolean;
     /** Morph only the content of current; current and its attributes stay. Live root control state is not copied from content input; textarea values follow native dirty-value behavior. Defaults to false. */
     contentOnly?: boolean;
-    /** Identity of an element: a non-empty attribute name (indexed with native queries) or a function. An element with an empty value has no key. Defaults to 'id'. */
-    key?: string | ((element: Element) => MorphKey | null | undefined);
+    /** Attribute name or function returning a non-empty string. Empty strings and non-string results leave the element unkeyed. Defaults to 'id'. */
+    key?: string | ((element: Element) => string | null | undefined);
     /** Preserve the element and its contents except for explicitly enabled islands. Defaults to '[data-morphin="false"]'. */
     skip?: MorphRule;
     /** Keep all attributes on matching current elements while reconciling their children. */

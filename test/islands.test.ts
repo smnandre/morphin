@@ -44,13 +44,12 @@ it('ignores ambiguous island keys on either side while updating unique neighbors
   assert.equal(root.textContent, 'AAB4');
 });
 
-it('uses custom zero and symbol keys, and runs nested hooks once per change', (t) => {
+it('uses custom string keys and runs nested hooks once per change', (t) => {
   const root = boundary(t, '<div live><b live>old</b></div>');
-  const symbol = Symbol();
   const calls = [];
   morph(root, '<div live><b live>new</b></div>', {
     ...options,
-    key: (el) => (el.localName === 'div' ? 0 : symbol),
+    key: (el) => (el.localName === 'div' ? '0' : 'nested'),
     beforeUpdate: (el) => {
       calls.push(el.localName);
     },

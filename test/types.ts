@@ -20,6 +20,12 @@ const result: Node = morph(root, input, options);
 morph(result, null, { contentOnly: true });
 // @ts-expect-error contentOnly is boolean, not a string.
 morph(root, input, { contentOnly: 'yes' });
+morph(root, input, { key: (el) => el.getAttribute('data-key') });
+morph(root, input, { key: (el) => el.id || undefined });
+// @ts-expect-error numeric keys are unsupported.
+morph(root, input, { key: () => 0 });
+// @ts-expect-error symbol keys are unsupported.
+morph(root, input, { key: () => Symbol() });
 morph(root, input, { islands: null });
 morph(root, input, { islands: '[data-live]' });
 // @ts-expect-error islands must explicitly select eligible descendants.

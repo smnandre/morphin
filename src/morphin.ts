@@ -9,7 +9,6 @@ import { record, claim, emptyRegistry, type Entry, type State } from './registry
 import { discard, keepsNode, rule } from './policy.ts';
 
 // Public types. Only MorphInput and MorphOptions are exported; the others describe option fields.
-type MorphKey = string | number | symbol;
 export type MorphInput = Node | string | Iterable<Node>;
 /** A CSS selector, or a predicate, evaluated on current elements (skip also on incoming elements while keys are indexed). */
 type MorphRule = string | ((element: Element) => boolean);
@@ -26,8 +25,8 @@ export interface MorphOptions {
   consumeInput?: boolean;
   /** Morph only the content of current; current and its attributes stay. Live root control state is not copied from content input; textarea values follow native dirty-value behavior. Defaults to false. */
   contentOnly?: boolean;
-  /** Identity of an element: a non-empty attribute name (indexed with native queries) or a function. An element with an empty value has no key. Defaults to 'id'. */
-  key?: string | ((element: Element) => MorphKey | null | undefined);
+  /** Attribute name or function returning a non-empty string. Empty strings and non-string results leave the element unkeyed. Defaults to 'id'. */
+  key?: string | ((element: Element) => string | null | undefined);
   /** Preserve the element and its contents except for explicitly enabled islands. Defaults to '[data-morphin="false"]'. */
   skip?: MorphRule;
   /** Keep all attributes on matching current elements while reconciling their children. */
@@ -152,7 +151,7 @@ class Morph implements State {
   declare _nodes: Map<Node, Entry>;
   declare _matchCount: boolean;
   declare _keySelector: string | null;
-  declare _key: (node: Node) => MorphKey | null | undefined;
+  declare _key: (node: Node) => string | null;
   declare _beforeUpdate: MorphOptions['beforeUpdate'];
   declare _beforeAdd: MorphOptions['beforeAdd'];
   declare _beforeRemove: MorphOptions['beforeRemove'];
@@ -171,7 +170,7 @@ class Morph implements State {
   declare _current: Node;
   declare _special: boolean | null;
   declare _unkeyed: boolean;
-  declare _duplicates: Set<MorphKey> | null;
+  declare _duplicates: Set<string> | null;
   declare _round: number;
 
   constructor(
@@ -210,9 +209,8 @@ class Morph implements State {
             }
           : (n: Node) => {
               if (d(n)?.nodeType !== 1) return null;
-              const value = (k as (element: Element) => MorphKey | null | undefined)(n as Element);
-              // false, from untyped callers, also means no key.
-              return value === '' || (value as unknown) === false ? null : value;
+              const value = (k as (element: Element) => string | null | undefined)(n as Element);
+              return typeof value === 'string' && value !== '' ? value : null;
             };
     this._beforeUpdate = o.beforeUpdate;
     this._beforeAdd = o.beforeAdd;
@@ -272,8 +270,8 @@ class Morph implements State {
 
   // One element walk discovers control state and collects default keys. The explicit stack
   // stores continuation siblings only when descending into a subtree.
-  _defaultIndex(root: Node, source: boolean): Map<MorphKey, Node | null> | null {
-    let keys: Map<MorphKey, Node | null> | null = null;
+  _defaultIndex(root: Node, source: boolean): Map<string, Node | null> | null {
+    let keys: Map<string, Node | null> | null = null;
     const rootView = d(root);
     // Keep control discovery lazy when rules may run during the update.
     const discoverControls = source && this._simple && !this._special;
@@ -318,10 +316,10 @@ class Morph implements State {
   }
 
   // Keys of a tree, ambiguous ones mapped to null. Ignored regions and skipped subtrees are left out.
-  _index(root: Node, source: boolean): Map<MorphKey, Node | null> {
-    const map = new Map<MorphKey, Node | null>();
+  _index(root: Node, source: boolean): Map<string, Node | null> {
+    const map = new Map<string, Node | null>();
     const get = this._key;
-    const put = (n: Node, k: MorphKey | null | undefined) => {
+    const put = (n: Node, k: string | null) => {
       if (k != null) {
         const seen = map.get(k);
         if (seen !== undefined) {
@@ -1073,9 +1071,9 @@ function patchIslands(
   options: MorphOptions,
   doc: Document,
 ) {
-  let duplicates: Set<MorphKey> | undefined;
+  let duplicates: Set<string> | undefined;
   function index(root: Node, source: boolean) {
-    const keys = new Map<MorphKey, Node | null>();
+    const keys = new Map<string, Node | null>();
     function visit(parent: Node) {
       for (let n = d(content(parent)).firstElementChild; n; n = d(n).nextElementSibling) {
         const k = d(n).matches(selector) ? state._key(n) : null;
