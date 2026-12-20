@@ -14,7 +14,7 @@ export interface Entry {
 export interface State {
   _nodes: Map<Node, Entry>;
   _matchCount: boolean;
-  _key: (node: Node) => PropertyKey | null | undefined;
+  _key: (node: Node) => string | null;
   _beforeRemove: ((node: Node) => boolean | void) | undefined;
   _keepMissing: ((node: Node) => boolean) | null;
 }

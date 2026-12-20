@@ -13,6 +13,110 @@ const root = (document, markup) => {
 
 export const scenarios = [
   {
+    name: 'attribute policies and insertion vetoes compose inside an island',
+    run({ document, morph }) {
+      const current = root(
+        document,
+        '<main data-morphin="false"><article live id="a"><div private class="old"><code>old</code></div><b open class="old">old</b></article><aside>private</aside></main>',
+      );
+      const article = current.firstChild;
+      const code = article.querySelector('code');
+      const added = [];
+      morph(
+        current,
+        '<article live id="a"><div class="new"><code>new</code></div><b class="new">new</b><i>hide</i><em>show</em></article>',
+        {
+          contentOnly: true,
+          islands: '[live]',
+          skipAttributes: '[private]',
+          keepAttributes: ['open'],
+          beforeAdd(node) {
+            added.push(node.nodeName);
+            return node.nodeName !== 'I';
+          },
+        },
+      );
+      check(current.firstChild === article, 'lost island');
+      check(article.firstChild.className === 'old', 'lost private attributes');
+      check(article.querySelector('code') === code, 'lost code identity');
+      check(article.querySelector('b.new[open]'), 'attribute filtering failed');
+      check(added.join(',') === 'I,EM', 'unexpected hook sequence');
+      check(current.textContent === 'newnewshowprivate', 'unexpected contents');
+    },
+  },
+  {
+    name: 'only marked keyed islands update in place across changed private wrappers',
+    run({ document, morph }) {
+      const current = root(
+        document,
+        '<main data-morphin="false"><article><input value="old"><b id="a" data-live>A</b><b id="b" data-live>B</b></article></main>',
+      );
+      const wrapper = current.firstChild;
+      const field = wrapper.firstChild;
+      field.value = 'draft';
+      const a = field.nextSibling;
+      const b = a.nextSibling;
+      const input =
+        '<aside><b id="b" data-live>B2</b><b id="a" data-live>A2</b><b id="c" data-live>C</b></aside>';
+      morph(current, input, { contentOnly: true, islands: null });
+      check(a.textContent === 'A' && b.textContent === 'B', 'null enabled islands');
+      morph(current, input, { contentOnly: true, islands: '[data-live]' });
+      check(current.firstChild === wrapper && field.value === 'draft', 'private state changed');
+      check(
+        field.nextSibling === a && a.nextSibling === b && !b.nextSibling,
+        'islands moved or inserted',
+      );
+      check(
+        a.textContent === 'A2' && b.textContent === 'B2',
+        'keys did not select the right islands',
+      );
+    },
+  },
+  {
+    name: 'islands reject missing markers, missing keys, changed keys and incompatible elements',
+    run({ document, morph }) {
+      const current = root(
+        document,
+        '<main data-morphin="false"><b id="a" live>A</b><b id="b">B</b><b live>C</b><b id="d" live>D</b><b id="e" live>E</b><b id="f" live>F</b></main>',
+      );
+      const original = current.innerHTML;
+      morph(
+        current,
+        '<b id="a">new</b><b id="b" live>new</b><b live>new</b><b id="x" live>new</b><i id="e" live>new</i>',
+        { contentOnly: true, islands: '[live]' },
+      );
+      check(current.innerHTML === original, 'unmatched island changed');
+    },
+  },
+  {
+    name: 'island keys are local to a skipped boundary and preserve descendant identity',
+    run({ document, morph }) {
+      const markup = (value) =>
+        '<main><div private><b live data-k="same"><i data-k="child">' +
+        value +
+        '</i></b></div><div private><b live data-k="same">other</b></div><i data-k="child">outside</i></main>';
+      const current = root(document, markup('old'));
+      const child = current.querySelector('i');
+      const outside = current.lastChild;
+      morph(current, markup('new').replace('other', 'updated'), {
+        key: 'data-k',
+        skip: '[private]',
+        islands: '[live]',
+        onWarning: () => {
+          throw Error('local keys shared a registry');
+        },
+      });
+      check(
+        current.querySelector('i') === child && child.textContent === 'new',
+        'child lost identity',
+      );
+      check(
+        current.lastChild === outside && current.textContent === 'newupdatedoutside',
+        'key escaped boundary',
+      );
+    },
+  },
+  {
     name: 'reentrant string morphs do not share an in-use parser',
     run({ document, morph }) {
       const current = document.createElement('main');
@@ -191,23 +295,30 @@ export const scenarios = [
     },
   },
   {
-    name: 'numeric zero and symbol functional keys retain identity',
+    name: 'numeric-looking strings retain their exact identity',
     run({ document, morph }) {
-      const other = Symbol('other');
-      const current = root(
-        document,
-        '<main><i data-key="zero">A</i><i data-key="other">B</i></main>',
-      );
-      const [a, b] = current.children;
-      morph(current, '<main><i data-key="other">B2</i><i data-key="zero">A2</i></main>', {
-        key: (element) =>
-          element.getAttribute('data-key') === 'zero'
-            ? 0
-            : element.hasAttribute('data-key')
-              ? other
-              : null,
+      const current = root(document, '<main><i id="0"></i><i id="-1"></i><i id="3.14"></i></main>');
+      const [a, b, c] = current.children;
+      morph(current, '<main><i id="3.14"></i><i id="0"></i><i id="-1"></i></main>', {
+        key: (element) => element.id,
       });
-      check(current.firstChild === b && current.lastChild === a, 'zero/symbol identity lost');
+      check(current.firstChild === c && current.children[1] === a && current.lastChild === b, 'lost identity');
+    },
+  },
+  {
+    name: 'empty and non-string key results leave nodes unkeyed without coercion',
+    run({ document, morph }) {
+      for (const value of ['', null, undefined, 0, 42, -1, 3.14, Symbol(), false, true]) {
+        const key = (el) => (el.hasAttribute('live') ? value : null);
+        const current = root(document, '<main><i live>A</i><i>B</i></main>');
+        const first = current.firstChild;
+        morph(current, '<main><i>B</i><i live>A</i></main>', { key });
+        check(current.firstChild === first && first.textContent === 'B', 'expected positional update');
+
+        const skipped = root(document, '<main data-morphin="false"><i live>A</i></main>');
+        morph(skipped, '<i live>B</i>', { key, contentOnly: true, islands: '[live]' });
+        check(skipped.textContent === 'A', 'unkeyed island was updated');
+      }
     },
   },
   ...['wire:key', 'data.key', 'data-1', '1key', '-1key', 'clé'].map((attribute) => ({

@@ -26,6 +26,8 @@ For local browser tests, install Chromium, Firefox and WebKit with `pnpm exec pl
 | Keys and moves | [identity](../test/identity.test.ts), [reconciliation](../test/reconciliation.test.ts) | Object identity, minimum moves, cross-parent claims, and incompatible replacements |
 | Controls, focus, and ownership | [forms](../test/forms.test.ts) | Live values, selections, focus restoration, and copying or consuming incoming nodes |
 | Opaque content and hooks | [policies](../test/policies.test.ts) | Descendant isolation, retained nodes, vetoes, and callback order |
+| Attribute policies and insertion | [attributes](../test/attributes.test.ts), [beforeAdd](../test/before-add.test.ts) | Protected names, SVG namespaces, form values, insertion vetoes and keyed moves |
+| Opt-in islands | [islands](../test/islands.test.ts), [shared scenarios](../test/scenarios.ts) | Boundary-local keys, marker symmetry, duplicates, form state and disabled discovery |
 | DOM and namespaces | [DOM](../test/dom.test.ts), [shared scenarios](../test/scenarios.ts) | Form property aliases, SVG, template contents, and synchronous custom-element callbacks |
 | Public package and declarations | [package](../test/package.test.ts), [types](../test/types.ts) | ESM export, built behavior, public options and compile-time errors |
 | Documented examples | [recipes](../test/examples.test.ts), [demo flows](../scripts/test-demos.ts) | Usage from the README and browser interaction through server responses and Turbo Frames |
