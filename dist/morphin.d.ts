@@ -19,8 +19,14 @@ export interface MorphOptions {
     contentOnly?: boolean;
     /** Identity of an element: a non-empty attribute name (indexed with native queries) or a function. An element with an empty value has no key. Defaults to 'id'. */
     key?: string | ((element: Element) => MorphKey | null | undefined);
-    /** Elements left entirely as they are, attributes and content. Their descendants are never matched elsewhere. Defaults to '[data-morphin="false"]'. */
+    /** Preserve the element and its contents except for explicitly enabled islands. Defaults to '[data-morphin="false"]'. */
     skip?: MorphRule;
+    /** Keep all attributes on matching current elements while reconciling their children. */
+    skipAttributes?: MorphRule;
+    /** Preserve named attributes, including their absence. Names are qualified, e.g. xlink:href. */
+    keepAttributes?: readonly string[] | ((element: Element, name: string) => boolean);
+    /** CSS selector for keyed descendants to update inside a skipped region. Both trees must match. Defaults to null (disabled). */
+    islands?: string | null;
     /** Elements whose attributes are updated but whose content is left as it is. Their descendants are never matched elsewhere. */
     skipContent?: MorphRule;
     /** Changed elements whose content is rebuilt from the incoming content instead of compared. Equal subtrees stay as they are. */
@@ -33,6 +39,8 @@ export interface MorphOptions {
     keepFocus?: boolean;
     /** Advanced. Called once per element that will change, parents first; false leaves it and its content as they are (a keyed node inside may still match elsewhere unless the element is skipped). May modify incoming values before comparison. Key matches are reserved before hooks: preprocess incoming key/structure changes before calling morph. Unchanged elements are not reported. */
     beforeUpdate?: (current: Element, incoming: Element) => boolean | void;
+    /** Called on a new node before direct insertion. Return false to veto. Moves and descendants carried in an intact subtree are excluded. */
+    beforeAdd?: (incoming: Node, parent: Node) => boolean | void;
     /** Advanced. Called before directly removing an unmatched current node; false leaves it connected in place. Does not run for descendants removed with an ancestor or for explicit replaceContent removals. Unlike keepMissing, it does not exclude unkeyed nodes from matching. */
     beforeRemove?: (current: Node) => boolean | void;
     /** Receives duplicate-key warnings: duplicates in the current tree, and in incoming content when the current tree has keys. Defaults to console.warn; throw from it for a strict mode. */

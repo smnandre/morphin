@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { it } from 'node:test';
 import { JSDOM } from 'jsdom';
 import { fixtures, historicFixtures } from '../bench/bench-cases.ts';
@@ -204,4 +205,15 @@ it('crosses input modes for every matrix situation and varies match depth withou
     }),
   );
   assert.equal(depths.size, 2);
+});
+
+it('lists only historical and demo variants for --realistic', () => {
+  const list = (args: string[]) =>
+    execFileSync(process.execPath, ['bench/bench.ts', '--list', '--realistic', ...args], {
+      encoding: 'utf8',
+    }).trimEnd().split('\n');
+  const cases = list([]);
+  assert.equal(cases.length, 40);
+  assert.equal(cases.filter((line) => line.includes('catalog/historic/')).length, 24);
+  assert.deepEqual(list(['--case=catalog/demo']), cases.filter((line) => line.includes('catalog/demo/')));
 });

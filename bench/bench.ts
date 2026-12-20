@@ -15,6 +15,7 @@ import { build } from 'esbuild';
 import { measureBundleSizes, type BundleSizes } from './bench-bundle-sizes.ts';
 import { fixtures } from './bench-cases.ts';
 import { matrixFixtures } from './bench-matrix.ts';
+import { realisticPrefixes } from './summary.ts';
 import { writeMatrixReport } from './bench-report.ts';
 import type { BenchmarkConfig, InputMode, Result } from './bench-suite.ts';
 
@@ -86,6 +87,7 @@ const { values } = parseArgs({
     case: { type: 'string' },
     full: { type: 'boolean' },
     matrix: { type: 'boolean' },
+    realistic: { type: 'boolean' },
     shots: { type: 'string' },
     list: { type: 'boolean' },
     save: { type: 'string' },
@@ -95,6 +97,14 @@ const { values } = parseArgs({
     help: { type: 'boolean', short: 'h' },
   },
 });
+
+function workloads(matrix: boolean) {
+  const cases = matrix ? matrixFixtures() : fixtures;
+  return cases.filter(({ name }) => {
+    if (values.realistic && !realisticPrefixes.some((prefix) => name.startsWith(prefix))) return false;
+    return !values.case || name === values.case || name.startsWith(`${values.case}/`);
+  });
+}
 
 if (values.help) {
   console.log(`Usage: pnpm bench [options]
@@ -106,6 +116,7 @@ if (values.help) {
   --case NAME              Run a case or family, or select by prefix, such as changes/wide-100
   --full                   All cases and 15 batches per case
   --matrix                 Cross sizes, matches, keys, attributes, and input modes
+  --realistic              Run the historical and demo matrix cases with both input modes
   --shots 1|2|5            Measured batches per case and engine (matrix default: 5)
   --list                   List cases (* = quick suite)
   --save PATH              Choose where to save the JSON report
@@ -113,7 +124,7 @@ if (values.help) {
   --idiomorph-dir PATH      Use an installed Idiomorph package, for example from Symfony UX
   --trace                  Save a Chromium rendering trace and report`);
 } else if (values.list) {
-  for (const fixture of values.matrix ? matrixFixtures() : fixtures)
+  for (const fixture of workloads(!!(values.matrix || values.realistic)))
     console.log(`${fixture.quick ? '*' : ' '} ${fixture.name} (${fixture.elements} elements)`);
 } else {
   await run();
@@ -127,7 +138,7 @@ async function run() {
   if (idiomorphVersion && (idiomorphVersion.name !== 'idiomorph' || !idiomorphVersion.version))
     throw Error('Expected the directory of an installed Idiomorph package');
   const baseline = values.compare ? await readBaseline(values.compare) : undefined;
-  const matrix = values.matrix ?? baseline?.config.matrix ?? false;
+  const matrix = values.realistic || values.matrix || baseline?.config.matrix || false;
   const input = values.input ?? baseline?.config.input ?? (matrix ? 'both' : 'html');
   const full = values.full ?? baseline?.config.full ?? false;
   const shots =
@@ -147,10 +158,9 @@ async function run() {
     : values.trace
       ? ['chromium']
       : (baseline?.config.runtimes ?? [...defaultRuntimes]);
-  const selected = (matrix ? matrixFixtures() : fixtures).filter((fixture) => {
+  const selected = workloads(matrix).filter((fixture) => {
     if (fixture.input && input !== 'both' && fixture.input !== input) return false;
-    if (values.case)
-      return fixture.name === values.case || fixture.name.startsWith(`${values.case}/`);
+    if (values.case) return true;
     if (baseline) return baseline.config.cases.includes(fixture.name);
     return matrix || full || fixture.quick;
   });

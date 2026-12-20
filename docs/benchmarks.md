@@ -12,11 +12,22 @@ pnpm bench --runtime=jsdom
 
 Start in jsdom when tuning the engine. Install Chromium with `pnpm exec playwright install chromium`, then run `pnpm bench` to measure both runtimes. Use `--list` to find workloads, `--case=historic` to filter by prefix, and `--help` for all options. Each run prints a table and saves JSON under `artifacts/benchmarks/` by default.
 
+## Run realistic workloads
+
+```sh
+pnpm bench --realistic --runtime=chromium
+pnpm bench --realistic --list
+```
+
+Use `--input=dom` or `--input=html` for one input mode. Add `--case=catalog/demo` to select the demo fixtures. For all 180 catalog variants, use `pnpm bench --matrix --case=catalog --runtime=chromium`.
+
+The lockfile pins the comparison builds. Check [morphdom](https://www.npmjs.com/package/morphdom) and [Idiomorph](https://www.npmjs.com/package/idiomorph) with `npm view morphdom version` and `npm view idiomorph version` before updating the recorded results. The optional Symfony UX override can resolve an older version.
+
 ## Repeat a matrix run
 
 ```sh
 out=artifacts/benchmarks/comparison
-pnpm bench --matrix --shots=5 --save="$out/round-1.json"
+pnpm bench --matrix --runtime=chromium --shots=5 --save="$out/round-1.json"
 pnpm bench --compare="$out/round-1.json" --save="$out/round-2.json"
 pnpm bench:report --format=site --out="$out/site" "$out/round-1.json" "$out/round-2.json"
 ```
@@ -38,24 +49,23 @@ To use the Idiomorph installed in a Symfony UX checkout, pass `--idiomorph-dir=/
 
 ## Recorded comparison
 
-Measured on 2026-12-10 on an Apple M1 with jsdom 31.0.1 and Chromium 158. Both rounds used five batches per variant, Morphin bundle `d3667afb5cc3`, Morphdom 2.7.8, and Idiomorph 0.7.4 from Symfony UX 3.x at `f41b00dca`. Morphin placed first or tied in both rounds on 37 of 40 realistic variants in Chromium and 30 of 40 in jsdom.
+Measured on 2026-12-20 with an Apple M5, Chromium 158.0.8127.18 and Morphin bundle `eda3ce3ef51d`. Two full matrix rounds used five batches per variant and engine. The realistic rows below are subsets of those same runs.
 
-| Workload and runtime | Morphin | Morphdom | Idiomorph |
+| Chromium workload | Morphin | morphdom 2.7.8 | Idiomorph 0.8.0 |
 | --- | ---: | ---: | ---: |
-| Realistic scenarios, jsdom | 1.00× | 1.31× | 2.50× |
-| Realistic scenarios, Chromium | 1.00× | 1.49× | 2.29× |
-| Realistic scenarios, jsdom, HTML input | 1.00× | 1.15× | 2.12× |
-| Realistic scenarios, Chromium, HTML input | 1.00× | 1.28× | 1.70× |
-| Realistic scenarios, jsdom, prepared DOM | 1.00× | 1.51× | 2.95× |
-| Realistic scenarios, Chromium, prepared DOM | 1.00× | 1.74× | 3.10× |
-| Full matrix, Chromium | 1.00× | 1.34× | 2.61× |
+| Realistic, both inputs | 1.00× | 1.47× | 2.26× |
+| Realistic, HTML | 1.00× | 1.24× | 1.61× |
+| Realistic, prepared DOM | 1.00× | 1.75× | 3.17× |
+| Full matrix | 1.00× | 1.31× | 2.59× |
+
+All three passed the 40 realistic variants. Across 1,380 variants in each round, Morphin passed all checks. The morphdom adapter failed two textarea validation checks. Idiomorph lacks custom key support for four variants. Two additional variants had a zero median in at least one round. The report uses positive paired medians for 1,376 comparisons with morphdom and 1,374 with Idiomorph.
 
 These examples show the median of the two round medians in milliseconds.
 
-| Chromium scenario (HTML input, ms) | Morphin | Morphdom | Idiomorph |
+| Chromium scenario (HTML input, ms) | Morphin | morphdom | Idiomorph |
 | --- | ---: | ---: | ---: |
-| Show errors on multiple form fields | 0.129 | 0.134 | 0.215 |
-| Reverse a 250-row queue | 5.410 | 7.983 | 9.705 |
+| Show errors on multiple form fields | 0.0875 | 0.0875 | 0.1350 |
+| Reverse a 250-row queue | 3.4700 | 4.8925 | 6.5050 |
 
 ## Bundle sizes
 
